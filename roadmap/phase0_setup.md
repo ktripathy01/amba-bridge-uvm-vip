@@ -19,7 +19,7 @@ Estimate: one weekend.
 1. Open Terminal: press Command and Space together, type `Terminal`, press Return.
 2. Run each command on its own and keep the output:
    ```bash
-       uname -m
+        uname -m
    ```
 3. Write down which commands printed "command not found". Expected: `gh` and possibly `code`; `brew list` will not list `z3`, `surfer` or `gh`.
 
@@ -42,37 +42,29 @@ Estimate: one weekend.
 1. ```bash
 
    brew install z3
-       ```
+        ```
 2. ```bash
 
    brew install surfer
-       ```
+        ```
 3. ```bash
 
    brew install gh
-       ```
+        ```
 4. ```bash
 
    brew install python
-   ```
-   Also run:
-
-   It must print `/opt/homebrew/bin/python3`. If `python3 --version` still prints `3.9.x` or `which python3` prints `/usr/bin/python3`, the `brew shellenv` line of the toolchain note, section 2.2, is missing from `~/.zprofile`; add it, open a new Terminal window and run both commands again.
-   ```
 5. Visual Studio Code, only if `code --version` failed in 0.1:
    ```bash
-       brew install --cask visual-studio-code
-   ```
-   ```
-   Open VS Code (Command and Space, type `Visual Studio Code`). Press Command+Shift+P, type `shell command`, choose **Install 'code' command in PATH**.
+        brew install --cask visual-studio-code
    ```
 6. In VS Code press Command+Shift+X, search `mshr-h.VerilogHDL`, click **Install**. Then install verible, which the extension uses:
    ```bash
-       brew tap chipsalliance/verible
+        brew tap chipsalliance/verible
    ```
 7. Verify everything:
    ```bash
-       brew list --versions z3 surfer gh python lz4 verilator verible
+        brew list --versions z3 surfer gh python lz4 verilator verible
    ```
 
 **Check:** every command prints a version. `python3 --version` prints 3.13 or newer and `which python3` prints `/opt/homebrew/bin/python3`, both in a new Terminal window.
@@ -121,7 +113,7 @@ Estimate: one weekend.
    ssh -T git@github.com
 3. If you chose a passphrase, store it in the macOS keychain so you are not asked on every push. Create the file `~/.ssh/config` with the lines from the git note (`Host github.com`, `AddKeysToAgent yes`, `UseKeychain yes`, `IdentityFile ~/.ssh/id_ed25519`), then:
    ```bash
-       ssh-add --apple-use-keychain ~/.ssh/id_ed25519
+        ssh-add --apple-use-keychain ~/.ssh/id_ed25519
    ```
 
 **Check:** step 2 prints `Hi <your username>! You've successfully authenticated, but GitHub does not provide shell access.`
@@ -141,22 +133,22 @@ Estimate: one weekend.
 1. ```bash
 
    git config --global user.name "Your Name"
-       ```
+        ```
 2. ```bash
 
    git config --global user.email "12345678+yourname@users.noreply.github.com"
 3. ```bash
 
    git config --global init.defaultBranch main
-       ```
+        ```
 4. ```bash
 
    git config --global core.editor nano
-       ```
+        ```
 5. ```bash
 
    git config --global --list
-       ```
+        ```
 
 **Check:** the four settings are listed.
 
@@ -177,26 +169,17 @@ Estimate: one weekend.
 1. ```bash
 
    mkdir -p ~/dev/amba-bridge-uvm-vip
-   ```
-   This folder is `$REPO` from now on. Every later command assumes you are in it.
-   ```
 2. Copy the plan and notes from your Google Drive folder (the folder that contains this file). In Terminal, with the path in quotes because it contains spaces:
    ```bash
-       cp -R "$HOME/Library/CloudStorage/GoogleDrive-kapil.r.tripathy@gmail.com/My Drive/ClaudeAMBA/ROADMAP.md" "$HOME/Library/CloudStorage/GoogleDrive-kapil.r.tripathy@gmail.com/My Drive/ClaudeAMBA/roadmap" "$HOME/Library/CloudStorage/GoogleDrive-kapil.r.tripathy@gmail.com/My Drive/ClaudeAMBA/docs" .
-   ```
-   ```
-   You should see `ROADMAP.md`, `roadmap` and `docs`.
+        cp -R "$HOME/Library/CloudStorage/GoogleDrive-kapil.r.tripathy@gmail.com/My Drive/ClaudeAMBA/ROADMAP.md" "$HOME/Library/CloudStorage/GoogleDrive-kapil.r.tripathy@gmail.com/My Drive/ClaudeAMBA/roadmap" "$HOME/Library/CloudStorage/GoogleDrive-kapil.r.tripathy@gmail.com/My Drive/ClaudeAMBA/docs" .
    ```
 3. Create the folder skeleton from the spec, section 9:
    ```bash
-       mkdir -p rtl tb/common tb/apb tb/axi4l tb/ahb tb/env tb/apb_unit tb/tests tb/sva tb/top flist verilator scripts reports sandbox .vscode
+        mkdir -p rtl tb/common tb/apb tb/axi4l tb/ahb tb/env tb/apb_unit tb/tests tb/sva tb/top flist verilator scripts reports sandbox .vscode
    ```
 4. Open the folder in VS Code:
    ```bash
-       code .
-   ```
-   ```
-   Create these files (File > New File, then save with the exact name):
+        code .
    ```
    - `.gitignore`: the contents from the git note. It must ignore `sim/`, `uvm/`, `obj_dir/`, `*.log`, `*.fst`, `*.vcd`, `coverage.dat`, `__pycache__/`, `.venv/`, `.DS_Store`; it must **not** ignore `reports/` or `.vscode/settings.json`.
    - `README.md`: one title line `# AMBA Bridge Verification with Reusable UVM VIP` and one sentence `Work in progress; see ROADMAP.md.`
@@ -205,21 +188,18 @@ Estimate: one weekend.
    - `.vscode/settings.json`: the contents from the toolchain note, section 2.
 5. Git does not track empty folders. Put a placeholder in each:
    ```bash
-       find . -type d -empty -not -path './.git*' -exec touch {}/.gitkeep \;
+        find . -type d -empty -not -path './.git*' -exec touch {}/.gitkeep \;
    ```
 6. Initialize and commit:
    ```bash
-       git init -b main
-   ```
-   ```
-   Read the list: it must not contain anything from `sim/`, `uvm/` or `obj_dir/` (there is nothing there yet, but the habit starts now).
+        git init -b main
    ```
 
 **Check:** `git log --oneline` prints one line; `git status` prints `nothing to commit, working tree clean`.
 
 **Report:** the output of `git status --short` from item 6 (before the commit) and of `git log --oneline`.
 
-- [ ] 0.6 done
+- [x] 0.6 done
 
 ---
 
@@ -233,16 +213,16 @@ Estimate: one weekend.
 
 1. From `$REPO`:
    ```bash
-       gh repo create amba-bridge-uvm-vip --public --source=. --remote=origin --push --description "UVM verification of AXI4-Lite-to-APB and AHB-Lite-to-APB bridges with reusable VIP, SVA, coverage closure and bug injection"
+        gh repo create amba-bridge-uvm-vip --public --source=. --remote=origin --push --description "UVM verification of AXI4-Lite-to-APB and AHB-Lite-to-APB bridges with reusable VIP, SVA, coverage closure and bug injection"
    ```
 2. ```bash
 
    git remote -v
-       ```
+        ```
 3. ```bash
 
    gh repo view --web
-       ```
+        ```
 4. Optional but recommended: in the browser, **Settings** > **Branches** > **Add branch protection rule** (or **Rules** > **Rulesets** if your account shows it): branch name pattern `main`, tick **Do not allow bypassing the above settings** only if offered, and make sure **Allow force pushes** and **Allow deletions** stay unticked. Save. The git note explains what this protects you from.
 
 **Check:** the browser shows `README.md`, `ROADMAP.md`, `docs/` and `roadmap/`; `git remote -v` shows two lines starting with `origin` and containing `git@github.com:`.
@@ -264,25 +244,22 @@ Estimate: one weekend.
 1. ```bash
 
    mkdir -p sandbox/00_hello
-       ```
+        ```
 2. Create `sandbox/00_hello/hello.sv` with exactly:
    ```systemverilog
-       module hello;
-         initial begin
-           $display("Hello from SystemVerilog");
-           $finish;
-         end
-       endmodule
+        module hello;
+          initial begin
+            $display("Hello from SystemVerilog");
+            $finish;
+          end
+        endmodule
    ```
 3. ```bash
 
    cd sandbox/00_hello
 4. Look at what Verilator created:
    ```bash
-       ls sandbox/00_hello/obj_dir | head
-   ```
-   ```
-   `obj_dir` is generated output; `.gitignore` already excludes it.
+        ls sandbox/00_hello/obj_dir | head
    ```
 
 **Check:** the run prints `Hello from SystemVerilog` and a line containing `$finish`; `git status --short` shows exactly one new entry, `?? sandbox/00_hello/` (git names the new folder, not the file inside it), and nothing from `obj_dir`.
@@ -303,7 +280,7 @@ git push
 
 **Report:** the complete terminal output of item 3, from the first command to the prompt after the last.
 
-- [ ] 0.8 done
+- [x] 0.8 done
 
 ---
 
