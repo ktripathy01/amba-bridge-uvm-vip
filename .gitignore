@@ -1,0 +1,12 @@
+sim/
+obj_dir/
+/uvm/
+*.log
+*.fst
+*.vcd
+coverage.dat
+__pycache__/
+.venv/
+.DS_Store
+!reports/
+!.vscode/settings.json
