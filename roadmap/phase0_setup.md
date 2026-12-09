@@ -249,7 +249,7 @@ Estimate: one weekend.
 
 **Report:** the repository URL.
 
-- [ ] 0.7 done
+- [x] 0.7 done
 
 ---
 
