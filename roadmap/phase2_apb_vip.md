@@ -41,22 +41,22 @@ Naming reminder: the spec (`docs/architecture.md`) section 3 fixes every name us
 2. Create `tb/common/clk_rst_if.sv` exactly as printed in the spec section 7.1.
 3. Create `tb/apb/apb_if.sv`:
    ```systemverilog
-        interface apb_if (input logic PCLK, input logic PRESETn);
-          logic        PSEL;
-          logic        PENABLE;
-          logic        PWRITE;
-          logic [31:0] PADDR;
-          logic [31:0] PWDATA;
-          logic [3:0]  PSTRB;
-          logic [2:0]  PPROT;
-          logic        PREADY;
-          logic [31:0] PRDATA;
-          logic        PSLVERR;
-        endinterface
+          interface apb_if (input logic PCLK, input logic PRESETn);
+            logic        PSEL;
+            logic        PENABLE;
+            logic        PWRITE;
+            logic [31:0] PADDR;
+            logic [31:0] PWDATA;
+            logic [3:0]  PSTRB;
+            logic [2:0]  PPROT;
+            logic        PREADY;
+            logic [31:0] PRDATA;
+            logic        PSLVERR;
+          endinterface
    ```
 4. Lint the package alone (interfaces are linted in the next step together with the RTL):
    ```bash
-        verilator --lint-only -Wall -Wno-fatal --timescale 1ns/1ps tb/common/bridge_map_pkg.sv
+          verilator --lint-only -Wall -Wno-fatal --timescale 1ns/1ps tb/common/bridge_map_pkg.sv
    ```
 
 **Check:** the three files exist with the exact names; the lint prints no `%Error` (a package-only lint may complain that there is no top module; that is fine).
@@ -87,65 +87,65 @@ git commit -m "Add bridge_map_pkg, clk_rst_if and apb_if"
 
 1. Create `rtl/apb_mem_completer.sv`:
    ```systemverilog
-        module apb_mem_completer #(
-          parameter int WAIT_STATES = 0        // ACCESS cycles with PREADY low before the completing cycle
-        ) (
-          input  logic        PCLK,
-          input  logic        PRESETn,
-          input  logic        PSEL,
-          input  logic        PENABLE,
-          input  logic        PWRITE,
-          input  logic [31:0] PADDR,
-          input  logic [31:0] PWDATA,
-          input  logic [3:0]  PSTRB,
-          input  logic [2:0]  PPROT,
-          output logic        PREADY,
-          output logic [31:0] PRDATA,
-          output logic        PSLVERR
-        );
-          import bridge_map_pkg::*;
+          module apb_mem_completer #(
+            parameter int WAIT_STATES = 0        // ACCESS cycles with PREADY low before the completing cycle
+          ) (
+            input  logic        PCLK,
+            input  logic        PRESETn,
+            input  logic        PSEL,
+            input  logic        PENABLE,
+            input  logic        PWRITE,
+            input  logic [31:0] PADDR,
+            input  logic [31:0] PWDATA,
+            input  logic [3:0]  PSTRB,
+            input  logic [2:0]  PPROT,
+            output logic        PREADY,
+            output logic [31:0] PRDATA,
+            output logic        PSLVERR
+          );
+            import bridge_map_pkg::*;
 
-          logic [31:0] mem [0:511];           // 512 words = 2 KB, the memory region of the map
-          logic [8:0]  idx;                   // word index inside the region
-          logic [4:0]  wait_cnt;              // counts ACCESS cycles of the current transfer
-          logic        access;                // ACCESS phase: PSEL and PENABLE both high
-          logic        mapped;                // address is inside the memory region
-          logic        complete;              // this is the completing cycle
+            logic [31:0] mem [0:511];           // 512 words = 2 KB, the memory region of the map
+            logic [8:0]  idx;                   // word index inside the region
+            logic [4:0]  wait_cnt;              // counts ACCESS cycles of the current transfer
+            logic        access;                // ACCESS phase: PSEL and PENABLE both high
+            logic        mapped;                // address is inside the memory region
+            logic        complete;              // this is the completing cycle
 
-          assign access   = PSEL && PENABLE;
-          assign mapped   = is_mem(PADDR);
-          assign idx      = PADDR[10:2];                   // 512 words of 0x400..0xBFF; bits [10:2] pick the word, is_mem() gates the region (spec 6.4)
-          assign complete = access && (int'(wait_cnt) == WAIT_STATES);
+            assign access   = PSEL && PENABLE;
+            assign mapped   = is_mem(PADDR);
+            assign idx      = PADDR[10:2];                   // 512 words of 0x400..0xBFF; bits [10:2] pick the word, is_mem() gates the region (spec 6.4)
+            assign complete = access && (int'(wait_cnt) == WAIT_STATES);
 
-          // wait-state counter: restarts for every transfer
-          always_ff @(posedge PCLK or negedge PRESETn) begin
-            if (!PRESETn)       wait_cnt <= '0;
-            else if (!access)   wait_cnt <= '0;
-            else if (complete)  wait_cnt <= '0;
-            else                wait_cnt <= wait_cnt + 5'd1;
-          end
-
-          // outputs: PREADY only in the completing cycle, PSLVERR for unmapped addresses, data for mapped reads
-          assign PREADY  = complete;
-          assign PSLVERR = complete && !mapped;
-          assign PRDATA  = (complete && mapped && !PWRITE) ? mem[idx] : 32'h0;
-
-          // writes land at the completing edge, one byte lane per strobe bit
-          always_ff @(posedge PCLK or negedge PRESETn) begin
-            if (!PRESETn) begin
-              mem <= '{default: 32'h0};                     // every word to zero in one assignment
-            end else if (complete && mapped && PWRITE) begin
-              if (PSTRB[0]) mem[idx][7:0]   <= PWDATA[7:0];
-              if (PSTRB[1]) mem[idx][15:8]  <= PWDATA[15:8];
-              if (PSTRB[2]) mem[idx][23:16] <= PWDATA[23:16];
-              if (PSTRB[3]) mem[idx][31:24] <= PWDATA[31:24];
+            // wait-state counter: restarts for every transfer
+            always_ff @(posedge PCLK or negedge PRESETn) begin
+              if (!PRESETn)       wait_cnt <= '0;
+              else if (!access)   wait_cnt <= '0;
+              else if (complete)  wait_cnt <= '0;
+              else                wait_cnt <= wait_cnt + 5'd1;
             end
-          end
-        endmodule
+
+            // outputs: PREADY only in the completing cycle, PSLVERR for unmapped addresses, data for mapped reads
+            assign PREADY  = complete;
+            assign PSLVERR = complete && !mapped;
+            assign PRDATA  = (complete && mapped && !PWRITE) ? mem[idx] : 32'h0;
+
+            // writes land at the completing edge, one byte lane per strobe bit
+            always_ff @(posedge PCLK or negedge PRESETn) begin
+              if (!PRESETn) begin
+                mem <= '{default: 32'h0};                     // every word to zero in one assignment
+              end else if (complete && mapped && PWRITE) begin
+                if (PSTRB[0]) mem[idx][7:0]   <= PWDATA[7:0];
+                if (PSTRB[1]) mem[idx][15:8]  <= PWDATA[15:8];
+                if (PSTRB[2]) mem[idx][23:16] <= PWDATA[23:16];
+                if (PSTRB[3]) mem[idx][31:24] <= PWDATA[31:24];
+              end
+            end
+          endmodule
    ```
 2. Lint everything written so far:
    ```bash
-        verilator --lint-only -Wall -Wno-fatal --timescale 1ns/1ps tb/common/bridge_map_pkg.sv tb/common/clk_rst_if.sv tb/apb/apb_if.sv rtl/apb_mem_completer.sv --top-module apb_mem_completer
+          verilator --lint-only -Wall -Wno-fatal --timescale 1ns/1ps tb/common/bridge_map_pkg.sv tb/common/clk_rst_if.sv tb/apb/apb_if.sv rtl/apb_mem_completer.sv --top-module apb_mem_completer
    ```
 3. Answer for yourself before moving on: with `WAIT_STATES = 2`, in which ACCESS cycle does `PREADY` go high, and why does the counter reset when `access` is low?
 
@@ -163,7 +163,7 @@ git commit -m "Add apb_mem_completer RTL"
 
 **Report:** the lint output and your answers to item 3.
 
-- [ ] 2.3 done
+- [x] 2.3 done
 
 ---
 
@@ -180,11 +180,11 @@ git commit -m "Add apb_mem_completer RTL"
    mkdir -p sandbox/05_apb_mem_tb
 2. Create `sandbox/05_apb_mem_tb/apb_mem_tb.f`:
    ```
-        tb/common/bridge_map_pkg.sv
-        tb/common/clk_rst_if.sv
-        tb/apb/apb_if.sv
-        rtl/apb_mem_completer.sv
-        sandbox/05_apb_mem_tb/apb_mem_tb.sv
+          tb/common/bridge_map_pkg.sv
+          tb/common/clk_rst_if.sv
+          tb/apb/apb_if.sv
+          rtl/apb_mem_completer.sv
+          sandbox/05_apb_mem_tb/apb_mem_tb.sv
    ```
 3. ```bash
 
@@ -207,7 +207,7 @@ git commit -m "Add plain SystemVerilog testbench for apb_mem_completer"
 
 **Report:** both run outputs and one sentence on what PREADY did in the `WS=2` run (describe the cycles).
 
-- [ ] 2.4 done
+- [x] 2.4 done
 
 ---
 
@@ -221,197 +221,197 @@ git commit -m "Add plain SystemVerilog testbench for apb_mem_completer"
 
 1. Create `tb/apb/apb_seq_item.sv`:
    ```systemverilog
-        class apb_seq_item extends uvm_sequence_item;
-          `uvm_object_utils(apb_seq_item)
+          class apb_seq_item extends uvm_sequence_item;
+            `uvm_object_utils(apb_seq_item)
 
-          // request fields, randomized by sequences
-          rand bit [31:0]   addr;
-          rand bit          write;
-          rand bit [31:0]   wdata;
-          rand bit [3:0]    strb;
-          rand bit [2:0]    prot;
-          rand int unsigned idle_cycles;    // cycles with PSEL low that the requester driver inserts first
+            // request fields, randomized by sequences
+            rand bit [31:0]   addr;
+            rand bit          write;
+            rand bit [31:0]   wdata;
+            rand bit [3:0]    strb;
+            rand bit [2:0]    prot;
+            rand int unsigned idle_cycles;    // cycles with PSEL low that the requester driver inserts first
 
-          // response and observation fields, filled by the driver or the monitor
-          bit [31:0] rdata;
-          bit        slverr;
-          int        wait_states;
-          int        idle_before;
-          bit        aborted;
-          time       start_time;
-          time       end_time;
+            // response and observation fields, filled by the driver or the monitor
+            bit [31:0] rdata;
+            bit        slverr;
+            int        wait_states;
+            int        idle_before;
+            bit        aborted;
+            time       start_time;
+            time       end_time;
 
-          constraint c_aligned   { addr[1:0] == 2'b00; }
-          constraint c_read_strb { !write -> strb == 4'b0000; }
-          constraint c_idle      { idle_cycles inside {[0:3]}; }
-          constraint c_prot      { prot == 3'b000; }
+            constraint c_aligned   { addr[1:0] == 2'b00; }
+            constraint c_read_strb { !write -> strb == 4'b0000; }
+            constraint c_idle      { idle_cycles inside {[0:3]}; }
+            constraint c_prot      { prot == 3'b000; }
 
-          function new(string name = "apb_seq_item");
-            super.new(name);
-          endfunction
+            function new(string name = "apb_seq_item");
+              super.new(name);
+            endfunction
 
-          virtual function void do_copy(uvm_object rhs);
-            apb_seq_item t;
-            if (!$cast(t, rhs)) `uvm_fatal("CAST", "do_copy: rhs is not an apb_seq_item")
-            super.do_copy(rhs);
-            addr        = t.addr;
-            write       = t.write;
-            wdata       = t.wdata;
-            strb        = t.strb;
-            prot        = t.prot;
-            idle_cycles = t.idle_cycles;
-            rdata       = t.rdata;
-            slverr      = t.slverr;
-            wait_states = t.wait_states;
-            idle_before = t.idle_before;
-            aborted     = t.aborted;
-            start_time  = t.start_time;
-            end_time    = t.end_time;
-          endfunction
+            virtual function void do_copy(uvm_object rhs);
+              apb_seq_item t;
+              if (!$cast(t, rhs)) `uvm_fatal("CAST", "do_copy: rhs is not an apb_seq_item")
+              super.do_copy(rhs);
+              addr        = t.addr;
+              write       = t.write;
+              wdata       = t.wdata;
+              strb        = t.strb;
+              prot        = t.prot;
+              idle_cycles = t.idle_cycles;
+              rdata       = t.rdata;
+              slverr      = t.slverr;
+              wait_states = t.wait_states;
+              idle_before = t.idle_before;
+              aborted     = t.aborted;
+              start_time  = t.start_time;
+              end_time    = t.end_time;
+            endfunction
 
-          virtual function bit do_compare(uvm_object rhs, uvm_comparer comparer);
-            apb_seq_item t;
-            if (!$cast(t, rhs)) return 0;
-            return (addr == t.addr) && (write == t.write) && (strb == t.strb) &&
-                   (!write || (wdata == t.wdata)) && (write || (rdata == t.rdata)) &&
-                   (slverr == t.slverr);
-          endfunction
+            virtual function bit do_compare(uvm_object rhs, uvm_comparer comparer);
+              apb_seq_item t;
+              if (!$cast(t, rhs)) return 0;
+              return (addr == t.addr) && (write == t.write) && (strb == t.strb) &&
+                     (!write || (wdata == t.wdata)) && (write || (rdata == t.rdata)) &&
+                     (slverr == t.slverr);
+            endfunction
 
-          virtual function string convert2string();
-            return $sformatf("%s addr=0x%08h wdata=0x%08h strb=%b rdata=0x%08h slverr=%0b waits=%0d idle=%0d%s",
-                             write ? "WR" : "RD", addr, wdata, strb, rdata, slverr, wait_states, idle_before,
-                             aborted ? " ABORTED" : "");
-          endfunction
-        endclass
+            virtual function string convert2string();
+              return $sformatf("%s addr=0x%08h wdata=0x%08h strb=%b rdata=0x%08h slverr=%0b waits=%0d idle=%0d%s",
+                               write ? "WR" : "RD", addr, wdata, strb, rdata, slverr, wait_states, idle_before,
+                               aborted ? " ABORTED" : "");
+            endfunction
+          endclass
    ```
 2. Create `tb/apb/apb_completer_model.sv`:
    ```systemverilog
-        // The completer driver's view of "what is behind the bus": a sparse byte memory.
-        // The environment extends this class to add the project's registers (Phase 3).
-        class apb_completer_model extends uvm_object;
-          `uvm_object_utils(apb_completer_model)
+          // The completer driver's view of "what is behind the bus": a sparse byte memory.
+          // The environment extends this class to add the project's registers (Phase 3).
+          class apb_completer_model extends uvm_object;
+            `uvm_object_utils(apb_completer_model)
 
-          bit [7:0] mem [bit [31:0]];       // byte address -> byte
-          bit [7:0] default_byte = 8'h00;   // value of a byte that was never written
+            bit [7:0] mem [bit [31:0]];       // byte address -> byte
+            bit [7:0] default_byte = 8'h00;   // value of a byte that was never written
 
-          function new(string name = "apb_completer_model");
-            super.new(name);
-          endfunction
+            function new(string name = "apb_completer_model");
+              super.new(name);
+            endfunction
 
-          virtual function void reset();
-            mem.delete();
-          endfunction
+            virtual function void reset();
+              mem.delete();
+            endfunction
 
-          virtual function bit is_mapped(bit [31:0] addr);
-            return 1'b1;                    // the plain model answers every address
-          endfunction
+            virtual function bit is_mapped(bit [31:0] addr);
+              return 1'b1;                    // the plain model answers every address
+            endfunction
 
-          virtual function bit [31:0] read(bit [31:0] addr);
-            bit [31:0] base = {addr[31:2], 2'b00};
-            bit [31:0] data = '0;
-            for (int i = 0; i < 4; i++) begin
-              bit [31:0] a = base + i;
-              data[8*i +: 8] = mem.exists(a) ? mem[a] : default_byte;
-            end
-            return data;
-          endfunction
+            virtual function bit [31:0] read(bit [31:0] addr);
+              bit [31:0] base = {addr[31:2], 2'b00};
+              bit [31:0] data = '0;
+              for (int i = 0; i < 4; i++) begin
+                bit [31:0] a = base + i;
+                data[8*i +: 8] = mem.exists(a) ? mem[a] : default_byte;
+              end
+              return data;
+            endfunction
 
-          virtual function void write(bit [31:0] addr, bit [31:0] data, bit [3:0] strb);
-            bit [31:0] base = {addr[31:2], 2'b00};
-            for (int i = 0; i < 4; i++) begin
-              bit [31:0] a = base + i;
-              if (strb[i]) mem[a] = data[8*i +: 8];
-            end
-          endfunction
-        endclass
+            virtual function void write(bit [31:0] addr, bit [31:0] data, bit [3:0] strb);
+              bit [31:0] base = {addr[31:2], 2'b00};
+              for (int i = 0; i < 4; i++) begin
+                bit [31:0] a = base + i;
+                if (strb[i]) mem[a] = data[8*i +: 8];
+              end
+            endfunction
+          endclass
    ```
 3. Create `tb/apb/apb_config.sv`:
    ```systemverilog
-        class apb_config extends uvm_object;
-          `uvm_object_utils(apb_config)
+          class apb_config extends uvm_object;
+            `uvm_object_utils(apb_config)
 
-          virtual apb_if          vif;
-          uvm_active_passive_enum is_active    = UVM_ACTIVE;
-          apb_role_e              role         = APB_REQUESTER;
-          bit                     has_coverage = 1;
+            virtual apb_if          vif;
+            uvm_active_passive_enum is_active    = UVM_ACTIVE;
+            apb_role_e              role         = APB_REQUESTER;
+            bit                     has_coverage = 1;
 
-          // completer knobs (used only when role == APB_COMPLETER)
-          int        min_wait_states    = 0;
-          int        max_wait_states    = 0;
-          int        slverr_pct         = 0;        // 0..100, random PSLVERR on mapped addresses
-          bit        err_on_unmapped    = 1;
-          bit        pready_idle_random = 0;
-          bit        clear_mem_on_reset = 1;
-          bit [7:0]  default_byte       = 8'h00;
-          bit [31:0] err_rdata          = 32'hDEAD_BEEF;
-          apb_completer_model model;                 // null: the completer driver creates the plain model
+            // completer knobs (used only when role == APB_COMPLETER)
+            int        min_wait_states    = 0;
+            int        max_wait_states    = 0;
+            int        slverr_pct         = 0;        // 0..100, random PSLVERR on mapped addresses
+            bit        err_on_unmapped    = 1;
+            bit        pready_idle_random = 0;
+            bit        clear_mem_on_reset = 1;
+            bit [7:0]  default_byte       = 8'h00;
+            bit [31:0] err_rdata          = 32'hDEAD_BEEF;
+            apb_completer_model model;                 // null: the completer driver creates the plain model
 
-          function new(string name = "apb_config");
-            super.new(name);
-          endfunction
+            function new(string name = "apb_config");
+              super.new(name);
+            endfunction
 
-          virtual function string convert2string();
-            return $sformatf("is_active=%s role=%s waits=%0d..%0d slverr_pct=%0d err_on_unmapped=%0b pready_idle_random=%0b",
-                             is_active.name(), role.name(), min_wait_states, max_wait_states,
-                             slverr_pct, err_on_unmapped, pready_idle_random);
-          endfunction
-        endclass
+            virtual function string convert2string();
+              return $sformatf("is_active=%s role=%s waits=%0d..%0d slverr_pct=%0d err_on_unmapped=%0b pready_idle_random=%0b",
+                               is_active.name(), role.name(), min_wait_states, max_wait_states,
+                               slverr_pct, err_on_unmapped, pready_idle_random);
+            endfunction
+          endclass
    ```
 4. Create `tb/apb/apb_pkg.sv`. The commented lines are added in later steps; type them as comments now so the order is already right:
    ```systemverilog
-        package apb_pkg;
-          import uvm_pkg::*;
-          `include "uvm_macros.svh"
+          package apb_pkg;
+            import uvm_pkg::*;
+            `include "uvm_macros.svh"
 
-          typedef enum {APB_REQUESTER, APB_COMPLETER} apb_role_e;
+            typedef enum {APB_REQUESTER, APB_COMPLETER} apb_role_e;
 
-          `include "apb_seq_item.sv"
-          `include "apb_completer_model.sv"
-          `include "apb_config.sv"
-          typedef uvm_sequencer #(apb_seq_item) apb_sequencer;
-          // step 2.6:  `include "apb_requester_driver.sv"
-          // step 2.6:  `include "apb_monitor.sv"
-          // step 2.10: `include "apb_coverage.sv"
-          // step 2.11: `include "apb_completer_driver.sv"
-          // step 2.6:  `include "apb_agent.sv"
-          // step 2.6:  `include "apb_seq_lib.sv"
-        endpackage
+            `include "apb_seq_item.sv"
+            `include "apb_completer_model.sv"
+            `include "apb_config.sv"
+            typedef uvm_sequencer #(apb_seq_item) apb_sequencer;
+            // step 2.6:  `include "apb_requester_driver.sv"
+            // step 2.6:  `include "apb_monitor.sv"
+            // step 2.10: `include "apb_coverage.sv"
+            // step 2.11: `include "apb_completer_driver.sv"
+            // step 2.6:  `include "apb_agent.sv"
+            // step 2.6:  `include "apb_seq_lib.sv"
+          endpackage
    ```
 5. Create a stub `tb/top/tb_apb_unit.sv` (replaced in step 2.7):
    ```systemverilog
-        module tb_apb_unit;
-          import bridge_map_pkg::*;
-          import apb_pkg::*;
+          module tb_apb_unit;
+            import bridge_map_pkg::*;
+            import apb_pkg::*;
 
-          clk_rst_if clk_rst ();
-          apb_if     apb_vif (.PCLK(clk_rst.clk), .PRESETn(clk_rst.rst_n));
+            clk_rst_if clk_rst ();
+            apb_if     apb_vif (.PCLK(clk_rst.clk), .PRESETn(clk_rst.rst_n));
 
-          apb_mem_completer #(.WAIT_STATES(0)) u_mem (
-            .PCLK(clk_rst.clk), .PRESETn(clk_rst.rst_n),
-            .PSEL(apb_vif.PSEL), .PENABLE(apb_vif.PENABLE), .PWRITE(apb_vif.PWRITE), .PADDR(apb_vif.PADDR),
-            .PWDATA(apb_vif.PWDATA), .PSTRB(apb_vif.PSTRB), .PPROT(apb_vif.PPROT),
-            .PREADY(apb_vif.PREADY), .PRDATA(apb_vif.PRDATA), .PSLVERR(apb_vif.PSLVERR)
-          );
+            apb_mem_completer #(.WAIT_STATES(0)) u_mem (
+              .PCLK(clk_rst.clk), .PRESETn(clk_rst.rst_n),
+              .PSEL(apb_vif.PSEL), .PENABLE(apb_vif.PENABLE), .PWRITE(apb_vif.PWRITE), .PADDR(apb_vif.PADDR),
+              .PWDATA(apb_vif.PWDATA), .PSTRB(apb_vif.PSTRB), .PPROT(apb_vif.PPROT),
+              .PREADY(apb_vif.PREADY), .PRDATA(apb_vif.PRDATA), .PSLVERR(apb_vif.PSLVERR)
+            );
 
-          initial begin
-            #100ns;
-            $display("stub top compiled and ran");
-            $finish;
-          end
-        endmodule
+            initial begin
+              #100ns;
+              $display("stub top compiled and ran");
+              $finish;
+            end
+          endmodule
    ```
 6. Create `flist/tb_apb_unit.f` (named after the top so that `make` finds it from `TOP`; lines marked for later steps are typed now as comments, which Verilator ignores):
    ```
-        +incdir+tb/apb
-        +incdir+tb/apb_unit
-        tb/common/bridge_map_pkg.sv
-        tb/common/clk_rst_if.sv
-        tb/apb/apb_if.sv
-        rtl/apb_mem_completer.sv
-        tb/apb/apb_pkg.sv
-        // step 2.7: tb/apb_unit/apb_unit_pkg.sv
-        // step 2.9: tb/sva/apb_sva.sv
-        tb/top/tb_apb_unit.sv
+          +incdir+tb/apb
+          +incdir+tb/apb_unit
+          tb/common/bridge_map_pkg.sv
+          tb/common/clk_rst_if.sv
+          tb/apb/apb_if.sv
+          rtl/apb_mem_completer.sv
+          tb/apb/apb_pkg.sv
+          // step 2.7: tb/apb_unit/apb_unit_pkg.sv
+          // step 2.9: tb/sva/apb_sva.sv
+          tb/top/tb_apb_unit.sv
    ```
 7. ```bash
 
@@ -445,222 +445,222 @@ git commit -m "Add apb_seq_item, apb_completer_model, apb_config, apb_pkg skelet
 
 1. Create `tb/apb/apb_requester_driver.sv`:
    ```systemverilog
-        class apb_requester_driver extends uvm_driver #(apb_seq_item);
-          `uvm_component_utils(apb_requester_driver)
+          class apb_requester_driver extends uvm_driver #(apb_seq_item);
+            `uvm_component_utils(apb_requester_driver)
 
-          apb_config     cfg;     // the agent sets this before build_phase
-          virtual apb_if vif;
+            apb_config     cfg;     // the agent sets this before build_phase
+            virtual apb_if vif;
 
-          function new(string name, uvm_component parent);
-            super.new(name, parent);
-          endfunction
+            function new(string name, uvm_component parent);
+              super.new(name, parent);
+            endfunction
 
-          function void build_phase(uvm_phase phase);
-            super.build_phase(phase);
-            if (cfg == null) `uvm_fatal("CFG", "apb_requester_driver: cfg is null; the agent must set it")
-            vif = cfg.vif;
-            if (vif == null) `uvm_fatal("CFG", "apb_requester_driver: cfg.vif is null; the top must put apb_if in the config db")
-          endfunction
+            function void build_phase(uvm_phase phase);
+              super.build_phase(phase);
+              if (cfg == null) `uvm_fatal("CFG", "apb_requester_driver: cfg is null; the agent must set it")
+              vif = cfg.vif;
+              if (vif == null) `uvm_fatal("CFG", "apb_requester_driver: cfg.vif is null; the top must put apb_if in the config db")
+            endfunction
 
-          task run_phase(uvm_phase phase);
-            drive_idle();
-            forever begin
-              seq_item_port.get_next_item(req);
-              wait_for_reset_release();
-              req.aborted = 1'b0;
-              fork
-                drive_item(req);
-                begin
-                  @(negedge vif.PRESETn);        // reset in the middle of a transfer
-                  req.aborted = 1'b1;
-                end
-              join_any
-              disable fork;
-              if (req.aborted) drive_idle();
-              `uvm_info("APB_DRV", req.convert2string(), UVM_HIGH)
-              seq_item_port.item_done();
-            end
-          endtask
-
-          task drive_idle();
-            vif.PSEL    <= 1'b0;
-            vif.PENABLE <= 1'b0;
-            vif.PWRITE  <= 1'b0;
-            vif.PADDR   <= '0;
-            vif.PWDATA  <= '0;
-            vif.PSTRB   <= '0;
-            vif.PPROT   <= '0;
-          endtask
-
-          task wait_for_reset_release();
-            if (!vif.PRESETn) begin
+            task run_phase(uvm_phase phase);
               drive_idle();
-              wait (vif.PRESETn);
-              @(posedge vif.PCLK);
-            end
-          endtask
+              forever begin
+                seq_item_port.get_next_item(req);
+                wait_for_reset_release();
+                req.aborted = 1'b0;
+                fork
+                  drive_item(req);
+                  begin
+                    @(negedge vif.PRESETn);        // reset in the middle of a transfer
+                    req.aborted = 1'b1;
+                  end
+                join_any
+                disable fork;
+                if (req.aborted) drive_idle();
+                `uvm_info("APB_DRV", req.convert2string(), UVM_HIGH)
+                seq_item_port.item_done();
+              end
+            endtask
 
-          task drive_item(apb_seq_item it);
-            int waits = 0;
-            repeat (it.idle_cycles) @(posedge vif.PCLK);   // PSEL stays low during idle cycles
-            it.start_time = $time;
-            // SETUP cycle
-            vif.PSEL    <= 1'b1;
-            vif.PENABLE <= 1'b0;
-            vif.PWRITE  <= it.write;
-            vif.PADDR   <= it.addr;
-            vif.PWDATA  <= it.write ? it.wdata : 32'h0;
-            vif.PSTRB   <= it.write ? it.strb  : 4'b0000;
-            vif.PPROT   <= it.prot;
-            @(posedge vif.PCLK);
-            // ACCESS cycle(s)
-            vif.PENABLE <= 1'b1;
-            @(posedge vif.PCLK);
-            while (!vif.PREADY) begin
-              waits++;
+            task drive_idle();
+              vif.PSEL    <= 1'b0;
+              vif.PENABLE <= 1'b0;
+              vif.PWRITE  <= 1'b0;
+              vif.PADDR   <= '0;
+              vif.PWDATA  <= '0;
+              vif.PSTRB   <= '0;
+              vif.PPROT   <= '0;
+            endtask
+
+            task wait_for_reset_release();
+              if (!vif.PRESETn) begin
+                drive_idle();
+                wait (vif.PRESETn);
+                @(posedge vif.PCLK);
+              end
+            endtask
+
+            task drive_item(apb_seq_item it);
+              int waits = 0;
+              repeat (it.idle_cycles) @(posedge vif.PCLK);   // PSEL stays low during idle cycles
+              it.start_time = $time;
+              // SETUP cycle
+              vif.PSEL    <= 1'b1;
+              vif.PENABLE <= 1'b0;
+              vif.PWRITE  <= it.write;
+              vif.PADDR   <= it.addr;
+              vif.PWDATA  <= it.write ? it.wdata : 32'h0;
+              vif.PSTRB   <= it.write ? it.strb  : 4'b0000;
+              vif.PPROT   <= it.prot;
               @(posedge vif.PCLK);
-            end
-            // the edge that just passed was the completing edge
-            it.rdata       = vif.PRDATA;
-            it.slverr      = vif.PSLVERR;
-            it.wait_states = waits;
-            it.end_time    = $time;
-            vif.PSEL    <= 1'b0;
-            vif.PENABLE <= 1'b0;
-          endtask
-        endclass
+              // ACCESS cycle(s)
+              vif.PENABLE <= 1'b1;
+              @(posedge vif.PCLK);
+              while (!vif.PREADY) begin
+                waits++;
+                @(posedge vif.PCLK);
+              end
+              // the edge that just passed was the completing edge
+              it.rdata       = vif.PRDATA;
+              it.slverr      = vif.PSLVERR;
+              it.wait_states = waits;
+              it.end_time    = $time;
+              vif.PSEL    <= 1'b0;
+              vif.PENABLE <= 1'b0;
+            endtask
+          endclass
    ```
 2. Create `tb/apb/apb_monitor.sv`:
    ```systemverilog
-        class apb_monitor extends uvm_monitor;
-          `uvm_component_utils(apb_monitor)
+          class apb_monitor extends uvm_monitor;
+            `uvm_component_utils(apb_monitor)
 
-          apb_config     cfg;
-          virtual apb_if vif;
-          uvm_analysis_port #(apb_seq_item) ap;
+            apb_config     cfg;
+            virtual apb_if vif;
+            uvm_analysis_port #(apb_seq_item) ap;
 
-          function new(string name, uvm_component parent);
-            super.new(name, parent);
-            ap = new("ap", this);
-          endfunction
+            function new(string name, uvm_component parent);
+              super.new(name, parent);
+              ap = new("ap", this);
+            endfunction
 
-          function void build_phase(uvm_phase phase);
-            super.build_phase(phase);
-            if (cfg == null) `uvm_fatal("CFG", "apb_monitor: cfg is null; the agent must set it")
-            vif = cfg.vif;
-            if (vif == null) `uvm_fatal("CFG", "apb_monitor: cfg.vif is null")
-          endfunction
+            function void build_phase(uvm_phase phase);
+              super.build_phase(phase);
+              if (cfg == null) `uvm_fatal("CFG", "apb_monitor: cfg is null; the agent must set it")
+              vif = cfg.vif;
+              if (vif == null) `uvm_fatal("CFG", "apb_monitor: cfg.vif is null")
+            endfunction
 
-          task run_phase(uvm_phase phase);
-            apb_seq_item tr;
-            int idle = 0;
-            forever begin
-              @(posedge vif.PCLK);
-              if (!vif.PRESETn) begin
-                idle = 0;
-                continue;
+            task run_phase(uvm_phase phase);
+              apb_seq_item tr;
+              int idle = 0;
+              forever begin
+                @(posedge vif.PCLK);
+                if (!vif.PRESETn) begin
+                  idle = 0;
+                  continue;
+                end
+                if (vif.PSEL && !vif.PENABLE) begin          // a SETUP cycle was on the bus
+                  tr = apb_seq_item::type_id::create("tr");  // a new object for every transfer
+                  tr.addr        = vif.PADDR;
+                  tr.write       = vif.PWRITE;
+                  tr.wdata       = vif.PWDATA;
+                  tr.strb        = vif.PSTRB;
+                  tr.prot        = vif.PPROT;
+                  tr.idle_before = idle;
+                  tr.start_time  = $time;
+                  tr.wait_states = 0;
+                  idle = 0;
+                  collect_access(tr);
+                end else if (!vif.PSEL) begin
+                  idle++;
+                end
               end
-              if (vif.PSEL && !vif.PENABLE) begin          // a SETUP cycle was on the bus
-                tr = apb_seq_item::type_id::create("tr");  // a new object for every transfer
-                tr.addr        = vif.PADDR;
-                tr.write       = vif.PWRITE;
-                tr.wdata       = vif.PWDATA;
-                tr.strb        = vif.PSTRB;
-                tr.prot        = vif.PPROT;
-                tr.idle_before = idle;
-                tr.start_time  = $time;
-                tr.wait_states = 0;
-                idle = 0;
-                collect_access(tr);
-              end else if (!vif.PSEL) begin
-                idle++;
-              end
-            end
-          endtask
+            endtask
 
-          // Called right after the SETUP edge. Returns after the completing edge, or when reset drops the transfer.
-          task collect_access(apb_seq_item tr);
-            forever begin
-              @(posedge vif.PCLK);
-              if (!vif.PRESETn) return;                    // partial transfer: publish nothing
-              if (!(vif.PSEL && vif.PENABLE)) begin
-                `uvm_warning("APB_MON", "transfer left ACCESS without PREADY; the APB checker reports the violation")
-                return;
+            // Called right after the SETUP edge. Returns after the completing edge, or when reset drops the transfer.
+            task collect_access(apb_seq_item tr);
+              forever begin
+                @(posedge vif.PCLK);
+                if (!vif.PRESETn) return;                    // partial transfer: publish nothing
+                if (!(vif.PSEL && vif.PENABLE)) begin
+                  `uvm_warning("APB_MON", "transfer left ACCESS without PREADY; the APB checker reports the violation")
+                  return;
+                end
+                if (vif.PREADY) begin
+                  tr.rdata    = vif.PRDATA;
+                  tr.slverr   = vif.PSLVERR;
+                  tr.end_time = $time;
+                  `uvm_info("APB_MON", tr.convert2string(), UVM_HIGH)
+                  ap.write(tr);
+                  return;
+                end
+                tr.wait_states++;
               end
-              if (vif.PREADY) begin
-                tr.rdata    = vif.PRDATA;
-                tr.slverr   = vif.PSLVERR;
-                tr.end_time = $time;
-                `uvm_info("APB_MON", tr.convert2string(), UVM_HIGH)
-                ap.write(tr);
-                return;
-              end
-              tr.wait_states++;
-            end
-          endtask
-        endclass
+            endtask
+          endclass
    ```
 3. Create `tb/apb/apb_agent.sv` (requester role only for now; the completer and coverage lines are added in steps 2.10 and 2.11):
    ```systemverilog
-        class apb_agent extends uvm_agent;
-          `uvm_component_utils(apb_agent)
+          class apb_agent extends uvm_agent;
+            `uvm_component_utils(apb_agent)
 
-          apb_config           cfg;          // the environment sets this before build_phase
-          apb_monitor          monitor;
-          apb_sequencer        sequencer;    // requester role only
-          apb_requester_driver req_driver;   // requester role only
+            apb_config           cfg;          // the environment sets this before build_phase
+            apb_monitor          monitor;
+            apb_sequencer        sequencer;    // requester role only
+            apb_requester_driver req_driver;   // requester role only
 
-          function new(string name, uvm_component parent);
-            super.new(name, parent);
-          endfunction
+            function new(string name, uvm_component parent);
+              super.new(name, parent);
+            endfunction
 
-          function void build_phase(uvm_phase phase);
-            super.build_phase(phase);
-            if (cfg == null) `uvm_fatal("CFG", {get_full_name(), ": cfg is null; the environment must set agent.cfg before build"})
-            is_active = cfg.is_active;   // keep uvm_agent's own flag (get_is_active) in step with the config object
-            `uvm_info("APB_AGENT", {"config: ", cfg.convert2string()}, UVM_LOW)
-            monitor = apb_monitor::type_id::create("monitor", this);
-            monitor.cfg = cfg;
-            if (cfg.is_active == UVM_ACTIVE) begin
-              if (cfg.role == APB_REQUESTER) begin
-                sequencer  = apb_sequencer::type_id::create("sequencer", this);
-                req_driver = apb_requester_driver::type_id::create("req_driver", this);
-                req_driver.cfg = cfg;
-              end else begin
-                `uvm_fatal("CFG", "completer role arrives in step 2.11")
+            function void build_phase(uvm_phase phase);
+              super.build_phase(phase);
+              if (cfg == null) `uvm_fatal("CFG", {get_full_name(), ": cfg is null; the environment must set agent.cfg before build"})
+              is_active = cfg.is_active;   // keep uvm_agent's own flag (get_is_active) in step with the config object
+              `uvm_info("APB_AGENT", {"config: ", cfg.convert2string()}, UVM_LOW)
+              monitor = apb_monitor::type_id::create("monitor", this);
+              monitor.cfg = cfg;
+              if (cfg.is_active == UVM_ACTIVE) begin
+                if (cfg.role == APB_REQUESTER) begin
+                  sequencer  = apb_sequencer::type_id::create("sequencer", this);
+                  req_driver = apb_requester_driver::type_id::create("req_driver", this);
+                  req_driver.cfg = cfg;
+                end else begin
+                  `uvm_fatal("CFG", "completer role arrives in step 2.11")
+                end
               end
-            end
-          endfunction
+            endfunction
 
-          function void connect_phase(uvm_phase phase);
-            super.connect_phase(phase);
-            if (req_driver != null) req_driver.seq_item_port.connect(sequencer.seq_item_export);
-          endfunction
-        endclass
+            function void connect_phase(uvm_phase phase);
+              super.connect_phase(phase);
+              if (req_driver != null) req_driver.seq_item_port.connect(sequencer.seq_item_export);
+            endfunction
+          endclass
    ```
 4. Create `tb/apb/apb_seq_lib.sv`:
    ```systemverilog
-        class apb_base_seq extends uvm_sequence #(apb_seq_item);
-          `uvm_object_utils(apb_base_seq)
+          class apb_base_seq extends uvm_sequence #(apb_seq_item);
+            `uvm_object_utils(apb_base_seq)
 
-          function new(string name = "apb_base_seq");
-            super.new(name);
-          endfunction
+            function new(string name = "apb_base_seq");
+              super.new(name);
+            endfunction
 
-          // Send one transfer and hand back the item, now holding rdata, slverr and wait_states.
-          task do_transfer(input bit is_write, input bit [31:0] a, input bit [31:0] d, input bit [3:0] s,
-                           output apb_seq_item result);
-            apb_seq_item it = apb_seq_item::type_id::create("it");
-            start_item(it);
-            if (!it.randomize() with { idle_cycles == 0; }) `uvm_fatal("RAND", "apb_seq_item randomize failed")
-            it.write = is_write;
-            it.addr  = a;
-            it.wdata = is_write ? d : 32'h0;
-            it.strb  = is_write ? s : 4'b0000;
-            finish_item(it);
-            result = it;
-          endtask
-        endclass
+            // Send one transfer and hand back the item, now holding rdata, slverr and wait_states.
+            task do_transfer(input bit is_write, input bit [31:0] a, input bit [31:0] d, input bit [3:0] s,
+                             output apb_seq_item result);
+              apb_seq_item it = apb_seq_item::type_id::create("it");
+              start_item(it);
+              if (!it.randomize() with { idle_cycles == 0; }) `uvm_fatal("RAND", "apb_seq_item randomize failed")
+              it.write = is_write;
+              it.addr  = a;
+              it.wdata = is_write ? d : 32'h0;
+              it.strb  = is_write ? s : 4'b0000;
+              finish_item(it);
+              result = it;
+            endtask
+          endclass
    ```
 
    class apb_write_seq extends apb_base_seq;
@@ -731,225 +731,225 @@ git commit -m "Add APB requester driver, monitor, agent and basic sequences"
 
 1. Create `tb/apb_unit/apb_unit_env.sv`:
    ```systemverilog
-        class apb_unit_env extends uvm_env;
-          `uvm_component_utils(apb_unit_env)
+          class apb_unit_env extends uvm_env;
+            `uvm_component_utils(apb_unit_env)
 
-          apb_config req_cfg;     // the test sets this before build_phase
-          apb_config cmp_cfg;     // optional second agent in completer role (step 2.11); null = none
-          apb_agent  req_agent;
-          apb_agent  cmp_agent;
+            apb_config req_cfg;     // the test sets this before build_phase
+            apb_config cmp_cfg;     // optional second agent in completer role (step 2.11); null = none
+            apb_agent  req_agent;
+            apb_agent  cmp_agent;
 
-          function new(string name, uvm_component parent);
-            super.new(name, parent);
-          endfunction
+            function new(string name, uvm_component parent);
+              super.new(name, parent);
+            endfunction
 
-          function void build_phase(uvm_phase phase);
-            super.build_phase(phase);
-            if (req_cfg == null) `uvm_fatal("CFG", "apb_unit_env: req_cfg is null; the test must set it")
-            req_agent = apb_agent::type_id::create("req_agent", this);
-            req_agent.cfg = req_cfg;
-            if (cmp_cfg != null) begin
-              cmp_agent = apb_agent::type_id::create("cmp_agent", this);
-              cmp_agent.cfg = cmp_cfg;
-            end
-          endfunction
-        endclass
+            function void build_phase(uvm_phase phase);
+              super.build_phase(phase);
+              if (req_cfg == null) `uvm_fatal("CFG", "apb_unit_env: req_cfg is null; the test must set it")
+              req_agent = apb_agent::type_id::create("req_agent", this);
+              req_agent.cfg = req_cfg;
+              if (cmp_cfg != null) begin
+                cmp_agent = apb_agent::type_id::create("cmp_agent", this);
+                cmp_agent.cfg = cmp_cfg;
+              end
+            endfunction
+          endclass
    ```
 2. Create `tb/apb_unit/apb_unit_base_test.sv`:
    ```systemverilog
-        class apb_unit_base_test extends uvm_test;
-          `uvm_component_utils(apb_unit_base_test)
+          class apb_unit_base_test extends uvm_test;
+            `uvm_component_utils(apb_unit_base_test)
 
-          apb_unit_env       env;
-          apb_config         req_cfg;
-          apb_config         cmp_cfg;
-          virtual clk_rst_if clk_rst_vif;
+            apb_unit_env       env;
+            apb_config         req_cfg;
+            apb_config         cmp_cfg;
+            virtual clk_rst_if clk_rst_vif;
 
-          // knobs, overridable from the command line
-          bit use_uvm_completer  = 0;   // set by the top when built with +define+USE_UVM_COMPLETER
-          int n_items            = 50;
-          int min_wait           = 0;
-          int max_wait           = 0;
-          int slverr_pct         = 0;
-          int pready_idle_random = 0;
+            // knobs, overridable from the command line
+            bit use_uvm_completer  = 0;   // set by the top when built with +define+USE_UVM_COMPLETER
+            int n_items            = 50;
+            int min_wait           = 0;
+            int max_wait           = 0;
+            int slverr_pct         = 0;
+            int pready_idle_random = 0;
 
-          function new(string name, uvm_component parent);
-            super.new(name, parent);
-          endfunction
+            function new(string name, uvm_component parent);
+              super.new(name, parent);
+            endfunction
 
-          function void build_phase(uvm_phase phase);
-            super.build_phase(phase);
-            if (!uvm_config_db#(virtual clk_rst_if)::get(this, "", "clk_rst_vif", clk_rst_vif))
-              `uvm_fatal("CFG", "clk_rst_vif not found; the top must set it")
-            void'(uvm_config_db#(bit)::get(this, "", "use_uvm_completer", use_uvm_completer));
-            void'($value$plusargs("n_items=%d", n_items));
-            void'($value$plusargs("min_wait=%d", min_wait));
-            void'($value$plusargs("max_wait=%d", max_wait));
-            void'($value$plusargs("slverr_pct=%d", slverr_pct));
-            void'($value$plusargs("pready_idle_random=%d", pready_idle_random));
+            function void build_phase(uvm_phase phase);
+              super.build_phase(phase);
+              if (!uvm_config_db#(virtual clk_rst_if)::get(this, "", "clk_rst_vif", clk_rst_vif))
+                `uvm_fatal("CFG", "clk_rst_vif not found; the top must set it")
+              void'(uvm_config_db#(bit)::get(this, "", "use_uvm_completer", use_uvm_completer));
+              void'($value$plusargs("n_items=%d", n_items));
+              void'($value$plusargs("min_wait=%d", min_wait));
+              void'($value$plusargs("max_wait=%d", max_wait));
+              void'($value$plusargs("slverr_pct=%d", slverr_pct));
+              void'($value$plusargs("pready_idle_random=%d", pready_idle_random));
 
-            req_cfg = apb_config::type_id::create("req_cfg");
-            if (!uvm_config_db#(virtual apb_if)::get(this, "", "apb_vif", req_cfg.vif))
-              `uvm_fatal("CFG", "apb_vif not found; the top must set it")
-            req_cfg.is_active = UVM_ACTIVE;
-            req_cfg.role      = APB_REQUESTER;
+              req_cfg = apb_config::type_id::create("req_cfg");
+              if (!uvm_config_db#(virtual apb_if)::get(this, "", "apb_vif", req_cfg.vif))
+                `uvm_fatal("CFG", "apb_vif not found; the top must set it")
+              req_cfg.is_active = UVM_ACTIVE;
+              req_cfg.role      = APB_REQUESTER;
 
-            env = apb_unit_env::type_id::create("env", this);
-            env.req_cfg = req_cfg;
+              env = apb_unit_env::type_id::create("env", this);
+              env.req_cfg = req_cfg;
 
-            if (use_uvm_completer) begin
-              cmp_cfg = apb_config::type_id::create("cmp_cfg");
-              cmp_cfg.vif                = req_cfg.vif;
-              cmp_cfg.is_active          = UVM_ACTIVE;
-              cmp_cfg.role               = APB_COMPLETER;
-              cmp_cfg.has_coverage       = 0;            // one coverage collector per bus is enough
-              cmp_cfg.min_wait_states    = min_wait;
-              cmp_cfg.max_wait_states    = max_wait;
-              cmp_cfg.slverr_pct         = slverr_pct;
-              cmp_cfg.pready_idle_random = pready_idle_random[0];
-              env.cmp_cfg = cmp_cfg;
-            end
-          endfunction
+              if (use_uvm_completer) begin
+                cmp_cfg = apb_config::type_id::create("cmp_cfg");
+                cmp_cfg.vif                = req_cfg.vif;
+                cmp_cfg.is_active          = UVM_ACTIVE;
+                cmp_cfg.role               = APB_COMPLETER;
+                cmp_cfg.has_coverage       = 0;            // one coverage collector per bus is enough
+                cmp_cfg.min_wait_states    = min_wait;
+                cmp_cfg.max_wait_states    = max_wait;
+                cmp_cfg.slverr_pct         = slverr_pct;
+                cmp_cfg.pready_idle_random = pready_idle_random[0];
+                env.cmp_cfg = cmp_cfg;
+              end
+            endfunction
 
-          // UVM reads none of these under UVM_NO_DPI, so the test applies them itself.
-          function void start_of_simulation_phase(uvm_phase phase);
-            string verb;
-            int    timeout_ns = 1_000_000;   // 1 ms = 100,000 clock cycles
-            uvm_report_server svr = uvm_report_server::get_server();
-            super.start_of_simulation_phase(phase);
-            if ($value$plusargs("UVM_VERBOSITY=%s", verb)) begin
-              case (verb)
-                "UVM_NONE":   uvm_root::get().set_report_verbosity_level_hier(UVM_NONE);
-                "UVM_LOW":    uvm_root::get().set_report_verbosity_level_hier(UVM_LOW);
-                "UVM_MEDIUM": uvm_root::get().set_report_verbosity_level_hier(UVM_MEDIUM);
-                "UVM_HIGH":   uvm_root::get().set_report_verbosity_level_hier(UVM_HIGH);
-                "UVM_FULL":   uvm_root::get().set_report_verbosity_level_hier(UVM_FULL);
-                "UVM_DEBUG":  uvm_root::get().set_report_verbosity_level_hier(UVM_DEBUG);
-                default:      `uvm_warning("VERB", {"unknown +UVM_VERBOSITY=", verb})
-              endcase
-            end
-            void'($value$plusargs("timeout_ns=%d", timeout_ns));
-            uvm_root::get().set_timeout(timeout_ns * 1ns, 0);
-            svr.set_max_quit_count(10);
-          endfunction
+            // UVM reads none of these under UVM_NO_DPI, so the test applies them itself.
+            function void start_of_simulation_phase(uvm_phase phase);
+              string verb;
+              int    timeout_ns = 1_000_000;   // 1 ms = 100,000 clock cycles
+              uvm_report_server svr = uvm_report_server::get_server();
+              super.start_of_simulation_phase(phase);
+              if ($value$plusargs("UVM_VERBOSITY=%s", verb)) begin
+                case (verb)
+                  "UVM_NONE":   uvm_root::get().set_report_verbosity_level_hier(UVM_NONE);
+                  "UVM_LOW":    uvm_root::get().set_report_verbosity_level_hier(UVM_LOW);
+                  "UVM_MEDIUM": uvm_root::get().set_report_verbosity_level_hier(UVM_MEDIUM);
+                  "UVM_HIGH":   uvm_root::get().set_report_verbosity_level_hier(UVM_HIGH);
+                  "UVM_FULL":   uvm_root::get().set_report_verbosity_level_hier(UVM_FULL);
+                  "UVM_DEBUG":  uvm_root::get().set_report_verbosity_level_hier(UVM_DEBUG);
+                  default:      `uvm_warning("VERB", {"unknown +UVM_VERBOSITY=", verb})
+                endcase
+              end
+              void'($value$plusargs("timeout_ns=%d", timeout_ns));
+              uvm_root::get().set_timeout(timeout_ns * 1ns, 0);
+              svr.set_max_quit_count(10);
+            endfunction
 
-          function void end_of_elaboration_phase(uvm_phase phase);
-            super.end_of_elaboration_phase(phase);
-            uvm_root::get().print_topology();
-          endfunction
+            function void end_of_elaboration_phase(uvm_phase phase);
+              super.end_of_elaboration_phase(phase);
+              uvm_root::get().print_topology();
+            endfunction
 
-          task run_phase(uvm_phase phase);
-            phase.raise_objection(this, "test running");
-            clk_rst_vif.apply_reset(5);
-            clk_rst_vif.wait_cycles(1);      // one idle edge before traffic (the run contract of spec 8.9)
-            main_seq();
-            phase.get_objection().set_drain_time(this, 200ns);
-            phase.drop_objection(this, "test done");
-          endtask
+            task run_phase(uvm_phase phase);
+              phase.raise_objection(this, "test running");
+              clk_rst_vif.apply_reset(5);
+              clk_rst_vif.wait_cycles(1);      // one idle edge before traffic (the run contract of spec 8.9)
+              main_seq();
+              phase.get_objection().set_drain_time(this, 200ns);
+              phase.drop_objection(this, "test done");
+            endtask
 
-          virtual task main_seq();
-            `uvm_info("TEST", "base test has no traffic", UVM_LOW)
-          endtask
+            virtual task main_seq();
+              `uvm_info("TEST", "base test has no traffic", UVM_LOW)
+            endtask
 
-          function void report_phase(uvm_phase phase);
-            uvm_report_server svr = uvm_report_server::get_server();
-            super.report_phase(phase);
-            if (svr.get_severity_count(UVM_ERROR) == 0 && svr.get_severity_count(UVM_FATAL) == 0)
-              $display("=== TEST PASSED ===");
-            else
-              $display("=== TEST FAILED ===");
-          endfunction
-        endclass
+            function void report_phase(uvm_phase phase);
+              uvm_report_server svr = uvm_report_server::get_server();
+              super.report_phase(phase);
+              if (svr.get_severity_count(UVM_ERROR) == 0 && svr.get_severity_count(UVM_FATAL) == 0)
+                $display("=== TEST PASSED ===");
+              else
+                $display("=== TEST FAILED ===");
+            endfunction
+          endclass
    ```
 3. Create `tb/apb_unit/apb_smoke_test.sv` (valid only with the RTL memory as the completer):
    ```systemverilog
-        class apb_smoke_test extends apb_unit_base_test;
-          `uvm_component_utils(apb_smoke_test)
+          class apb_smoke_test extends apb_unit_base_test;
+            `uvm_component_utils(apb_smoke_test)
 
-          function new(string name, uvm_component parent);
-            super.new(name, parent);
-          endfunction
+            function new(string name, uvm_component parent);
+              super.new(name, parent);
+            endfunction
 
-          virtual task main_seq();
-            apb_write_seq wr = apb_write_seq::type_id::create("wr");
-            apb_read_seq  rd = apb_read_seq::type_id::create("rd");
+            virtual task main_seq();
+              apb_write_seq wr = apb_write_seq::type_id::create("wr");
+              apb_read_seq  rd = apb_read_seq::type_id::create("rd");
 
-            wr.addr = APB_BASE + MEM_LO;              // first memory word, 0x4000_0400
-            wr.data = 32'hCAFE_F00D;
-            wr.start(env.req_agent.sequencer);
+              wr.addr = APB_BASE + MEM_LO;              // first memory word, 0x4000_0400
+              wr.data = 32'hCAFE_F00D;
+              wr.start(env.req_agent.sequencer);
 
-            rd.addr = wr.addr;
-            rd.start(env.req_agent.sequencer);
-            if (rd.slverr)
-              `uvm_error("SMOKE", "read of a memory word returned PSLVERR")
-            else if (rd.data != wr.data)
-              `uvm_error("SMOKE", $sformatf("read 0x%08h, expected 0x%08h", rd.data, wr.data))
-            else
-              `uvm_info("SMOKE", $sformatf("read back 0x%08h as expected", rd.data), UVM_LOW)
+              rd.addr = wr.addr;
+              rd.start(env.req_agent.sequencer);
+              if (rd.slverr)
+                `uvm_error("SMOKE", "read of a memory word returned PSLVERR")
+              else if (rd.data != wr.data)
+                `uvm_error("SMOKE", $sformatf("read 0x%08h, expected 0x%08h", rd.data, wr.data))
+              else
+                `uvm_info("SMOKE", $sformatf("read back 0x%08h as expected", rd.data), UVM_LOW)
 
-            rd.addr = APB_BASE + HOLE_LO;             // a hole must answer with PSLVERR
-            rd.start(env.req_agent.sequencer);
-            if (!rd.slverr) `uvm_error("SMOKE", "hole address did not return PSLVERR")
-          endtask
-        endclass
+              rd.addr = APB_BASE + HOLE_LO;             // a hole must answer with PSLVERR
+              rd.start(env.req_agent.sequencer);
+              if (!rd.slverr) `uvm_error("SMOKE", "hole address did not return PSLVERR")
+            endtask
+          endclass
    ```
 4. Create `tb/apb_unit/apb_unit_pkg.sv`:
    ```systemverilog
-        package apb_unit_pkg;
-          import uvm_pkg::*;
-          `include "uvm_macros.svh"
-          import bridge_map_pkg::*;
-          import apb_pkg::*;
+          package apb_unit_pkg;
+            import uvm_pkg::*;
+            `include "uvm_macros.svh"
+            import bridge_map_pkg::*;
+            import apb_pkg::*;
 
-          `include "apb_unit_env.sv"
-          `include "apb_unit_base_test.sv"
-          `include "apb_smoke_test.sv"
-          // step 2.8:  `include "apb_rand_test.sv"
-          // step 2.11: `include "apb_agent_pair_test.sv"
-        endpackage
+            `include "apb_unit_env.sv"
+            `include "apb_unit_base_test.sv"
+            `include "apb_smoke_test.sv"
+            // step 2.8:  `include "apb_rand_test.sv"
+            // step 2.11: `include "apb_agent_pair_test.sv"
+          endpackage
    ```
 5. Replace the whole of `tb/top/tb_apb_unit.sv` with the real top:
    ```systemverilog
-        module tb_apb_unit;
-          import uvm_pkg::*;
-          `include "uvm_macros.svh"
-          import bridge_map_pkg::*;
-          import apb_unit_pkg::*;      // compiles the tests so the factory knows them
+          module tb_apb_unit;
+            import uvm_pkg::*;
+            `include "uvm_macros.svh"
+            import bridge_map_pkg::*;
+            import apb_unit_pkg::*;      // compiles the tests so the factory knows them
 
-        `ifndef APB_MEM_WS
-          `define APB_MEM_WS 0
-        `endif
+          `ifndef APB_MEM_WS
+            `define APB_MEM_WS 0
+          `endif
 
-          clk_rst_if clk_rst ();
-          apb_if     apb_vif (.PCLK(clk_rst.clk), .PRESETn(clk_rst.rst_n));
+            clk_rst_if clk_rst ();
+            apb_if     apb_vif (.PCLK(clk_rst.clk), .PRESETn(clk_rst.rst_n));
 
-        `ifndef USE_UVM_COMPLETER
-          apb_mem_completer #(.WAIT_STATES(`APB_MEM_WS)) u_mem (
-            .PCLK(clk_rst.clk), .PRESETn(clk_rst.rst_n),
-            .PSEL(apb_vif.PSEL), .PENABLE(apb_vif.PENABLE), .PWRITE(apb_vif.PWRITE), .PADDR(apb_vif.PADDR),
-            .PWDATA(apb_vif.PWDATA), .PSTRB(apb_vif.PSTRB), .PPROT(apb_vif.PPROT),
-            .PREADY(apb_vif.PREADY), .PRDATA(apb_vif.PRDATA), .PSLVERR(apb_vif.PSLVERR)
-          );
-        `endif
+          `ifndef USE_UVM_COMPLETER
+            apb_mem_completer #(.WAIT_STATES(`APB_MEM_WS)) u_mem (
+              .PCLK(clk_rst.clk), .PRESETn(clk_rst.rst_n),
+              .PSEL(apb_vif.PSEL), .PENABLE(apb_vif.PENABLE), .PWRITE(apb_vif.PWRITE), .PADDR(apb_vif.PADDR),
+              .PWDATA(apb_vif.PWDATA), .PSTRB(apb_vif.PSTRB), .PPROT(apb_vif.PPROT),
+              .PREADY(apb_vif.PREADY), .PRDATA(apb_vif.PRDATA), .PSLVERR(apb_vif.PSLVERR)
+            );
+          `endif
 
-          // step 2.9: apb_sva instance goes here
+            // step 2.9: apb_sva instance goes here
 
-          initial begin
-            uvm_config_db#(virtual clk_rst_if)::set(null, "uvm_test_top", "clk_rst_vif", clk_rst);
-            uvm_config_db#(virtual apb_if)::set(null, "uvm_test_top", "apb_vif", apb_vif);
-        `ifdef USE_UVM_COMPLETER
-            uvm_config_db#(bit)::set(null, "uvm_test_top", "use_uvm_completer", 1'b1);
-        `endif
-            run_test();
-          end
-
-          initial begin
-            if ($test$plusargs("WAVES")) begin
-              $dumpfile("waves.fst");
-              $dumpvars;
+            initial begin
+              uvm_config_db#(virtual clk_rst_if)::set(null, "uvm_test_top", "clk_rst_vif", clk_rst);
+              uvm_config_db#(virtual apb_if)::set(null, "uvm_test_top", "apb_vif", apb_vif);
+          `ifdef USE_UVM_COMPLETER
+              uvm_config_db#(bit)::set(null, "uvm_test_top", "use_uvm_completer", 1'b1);
+          `endif
+              run_test();
             end
-          end
-        endmodule
+
+            initial begin
+              if ($test$plusargs("WAVES")) begin
+                $dumpfile("waves.fst");
+                $dumpvars;
+              end
+            end
+          endmodule
    ```
 6. In `flist/tb_apb_unit.f` uncomment the `tb/apb_unit/apb_unit_pkg.sv` line (it must stay before the top and after `apb_pkg.sv`).
 7. ```bash
@@ -988,92 +988,92 @@ git commit -m "Add APB unit environment, base test, smoke test and real top; fir
 
 1. Append to `tb/apb/apb_seq_lib.sv`:
    ```systemverilog
-        // Random transfers in an address range, with an optional alternate range (for example holes),
-        // and a read-after-write check against a local expected-memory model.
-        class apb_rand_seq extends apb_base_seq;
-          `uvm_object_utils(apb_rand_seq)
+          // Random transfers in an address range, with an optional alternate range (for example holes),
+          // and a read-after-write check against a local expected-memory model.
+          class apb_rand_seq extends apb_base_seq;
+            `uvm_object_utils(apb_rand_seq)
 
-          int        n_items        = 50;
-          bit [31:0] addr_lo        = 32'h0000_0000;   // main range, inclusive
-          bit [31:0] addr_hi        = 32'h0000_0FFF;
-          bit [31:0] alt_lo         = 32'h0000_0000;   // alternate range, used for pct_alt percent of the transfers
-          bit [31:0] alt_hi         = 32'h0000_0000;
-          int        pct_alt        = 0;
-          bit        expect_alt_err = 0;               // 1: every alternate-range transfer must return PSLVERR
-          bit        check_rdata    = 1;
-          int        n_errors       = 0;
+            int        n_items        = 50;
+            bit [31:0] addr_lo        = 32'h0000_0000;   // main range, inclusive
+            bit [31:0] addr_hi        = 32'h0000_0FFF;
+            bit [31:0] alt_lo         = 32'h0000_0000;   // alternate range, used for pct_alt percent of the transfers
+            bit [31:0] alt_hi         = 32'h0000_0000;
+            int        pct_alt        = 0;
+            bit        expect_alt_err = 0;               // 1: every alternate-range transfer must return PSLVERR
+            bit        check_rdata    = 1;
+            int        n_errors       = 0;
 
-          bit [31:0] expected [bit [31:0]];            // word address -> last data written with OKAY
+            bit [31:0] expected [bit [31:0]];            // word address -> last data written with OKAY
 
-          function new(string name = "apb_rand_seq");
-            super.new(name);
-          endfunction
+            function new(string name = "apb_rand_seq");
+              super.new(name);
+            endfunction
 
-          function bit [31:0] pick_addr(output bit is_alt);
-            bit [31:0] a;
-            is_alt = ($urandom_range(99, 0) < pct_alt);
-            a = is_alt ? $urandom_range(alt_hi, alt_lo) : $urandom_range(addr_hi, addr_lo);
-            a[1:0] = 2'b00;
-            return a;
-          endfunction
+            function bit [31:0] pick_addr(output bit is_alt);
+              bit [31:0] a;
+              is_alt = ($urandom_range(99, 0) < pct_alt);
+              a = is_alt ? $urandom_range(alt_hi, alt_lo) : $urandom_range(addr_hi, addr_lo);
+              a[1:0] = 2'b00;
+              return a;
+            endfunction
 
-          task body();
-            apb_seq_item it;
-            bit is_alt;
-            for (int i = 0; i < n_items; i++) begin
-              it = apb_seq_item::type_id::create($sformatf("it%0d", i));
-              start_item(it);
-              if (!it.randomize()) `uvm_fatal("RAND", "apb_seq_item randomize failed")
-              it.addr = pick_addr(is_alt);
-              if (!it.write) it.strb = 4'b0000;
-              finish_item(it);
-              if (it.aborted) continue;
-              if (is_alt && expect_alt_err && !it.slverr) begin
-                n_errors++;
-                `uvm_error("APB_RAND_SEQ", $sformatf("address 0x%08h should have returned PSLVERR", it.addr))
+            task body();
+              apb_seq_item it;
+              bit is_alt;
+              for (int i = 0; i < n_items; i++) begin
+                it = apb_seq_item::type_id::create($sformatf("it%0d", i));
+                start_item(it);
+                if (!it.randomize()) `uvm_fatal("RAND", "apb_seq_item randomize failed")
+                it.addr = pick_addr(is_alt);
+                if (!it.write) it.strb = 4'b0000;
+                finish_item(it);
+                if (it.aborted) continue;
+                if (is_alt && expect_alt_err && !it.slverr) begin
+                  n_errors++;
+                  `uvm_error("APB_RAND_SEQ", $sformatf("address 0x%08h should have returned PSLVERR", it.addr))
+                end
+                if (check_rdata) check_item(it);
               end
-              if (check_rdata) check_item(it);
-            end
-            `uvm_info("APB_RAND_SEQ", $sformatf("%0d items done, %0d errors", n_items, n_errors), UVM_LOW)
-          endtask
+              `uvm_info("APB_RAND_SEQ", $sformatf("%0d items done, %0d errors", n_items, n_errors), UVM_LOW)
+            endtask
 
-          function void check_item(apb_seq_item it);
-            bit [31:0] waddr = {it.addr[31:2], 2'b00};
-            bit [31:0] cur;
-            if (it.slverr) return;                       // errored transfers change nothing and carry no valid data
-            cur = expected.exists(waddr) ? expected[waddr] : 32'h0;
-            if (it.write) begin
-              for (int b = 0; b < 4; b++)
-                if (it.strb[b]) cur[8*b +: 8] = it.wdata[8*b +: 8];
-              expected[waddr] = cur;
-            end else if (it.rdata !== cur) begin
-              n_errors++;
-              `uvm_error("APB_RAND_SEQ", $sformatf("read mismatch at 0x%08h: got 0x%08h expected 0x%08h", waddr, it.rdata, cur))
-            end
-          endfunction
-        endclass
+            function void check_item(apb_seq_item it);
+              bit [31:0] waddr = {it.addr[31:2], 2'b00};
+              bit [31:0] cur;
+              if (it.slverr) return;                       // errored transfers change nothing and carry no valid data
+              cur = expected.exists(waddr) ? expected[waddr] : 32'h0;
+              if (it.write) begin
+                for (int b = 0; b < 4; b++)
+                  if (it.strb[b]) cur[8*b +: 8] = it.wdata[8*b +: 8];
+                expected[waddr] = cur;
+              end else if (it.rdata !== cur) begin
+                n_errors++;
+                `uvm_error("APB_RAND_SEQ", $sformatf("read mismatch at 0x%08h: got 0x%08h expected 0x%08h", waddr, it.rdata, cur))
+              end
+            endfunction
+          endclass
    ```
 2. Create `tb/apb_unit/apb_rand_test.sv`:
    ```systemverilog
-        class apb_rand_test extends apb_unit_base_test;
-          `uvm_component_utils(apb_rand_test)
+          class apb_rand_test extends apb_unit_base_test;
+            `uvm_component_utils(apb_rand_test)
 
-          function new(string name, uvm_component parent);
-            super.new(name, parent);
-          endfunction
+            function new(string name, uvm_component parent);
+              super.new(name, parent);
+            endfunction
 
-          virtual task main_seq();
-            apb_rand_seq seq = apb_rand_seq::type_id::create("seq");
-            seq.n_items        = n_items;
-            seq.addr_lo        = APB_BASE + MEM_LO;
-            seq.addr_hi        = APB_BASE + MEM_HI;
-            seq.alt_lo         = APB_BASE + HOLE_LO;   // ten percent of the transfers hit a hole
-            seq.alt_hi         = APB_BASE + HOLE_HI;
-            seq.pct_alt        = 10;
-            seq.expect_alt_err = 1;                    // the RTL memory answers holes with PSLVERR
-            seq.start(env.req_agent.sequencer);
-          endtask
-        endclass
+            virtual task main_seq();
+              apb_rand_seq seq = apb_rand_seq::type_id::create("seq");
+              seq.n_items        = n_items;
+              seq.addr_lo        = APB_BASE + MEM_LO;
+              seq.addr_hi        = APB_BASE + MEM_HI;
+              seq.alt_lo         = APB_BASE + HOLE_LO;   // ten percent of the transfers hit a hole
+              seq.alt_hi         = APB_BASE + HOLE_HI;
+              seq.pct_alt        = 10;
+              seq.expect_alt_err = 1;                    // the RTL memory answers holes with PSLVERR
+              seq.start(env.req_agent.sequencer);
+            endtask
+          endclass
    ```
 3. Uncomment the `apb_rand_test.sv` include in `tb/apb_unit/apb_unit_pkg.sv`.
 4. ```bash
@@ -1109,97 +1109,97 @@ git commit -m "Add apb_rand_seq and apb_rand_test"
 
 1. Create `tb/sva/apb_sva.sv`:
    ```systemverilog
-        module apb_sva #(
-          parameter int MAX_WAIT = bridge_map_pkg::MAX_APB_WAIT_STATES + 1   // testbench bound, not a protocol rule
-        ) (
-          input logic        PCLK,
-          input logic        PRESETn,
-          input logic        PSEL,
-          input logic        PENABLE,
-          input logic        PWRITE,
-          input logic [31:0] PADDR,
-          input logic [31:0] PWDATA,
-          input logic [3:0]  PSTRB,
-          input logic [2:0]  PPROT,
-          input logic [31:0] PRDATA,
-          input logic        PREADY,
-          input logic        PSLVERR
-        );
-          import uvm_pkg::*;
-          `include "uvm_macros.svh"
+          module apb_sva #(
+            parameter int MAX_WAIT = bridge_map_pkg::MAX_APB_WAIT_STATES + 1   // testbench bound, not a protocol rule
+          ) (
+            input logic        PCLK,
+            input logic        PRESETn,
+            input logic        PSEL,
+            input logic        PENABLE,
+            input logic        PWRITE,
+            input logic [31:0] PADDR,
+            input logic [31:0] PWDATA,
+            input logic [3:0]  PSTRB,
+            input logic [2:0]  PPROT,
+            input logic [31:0] PRDATA,
+            input logic        PREADY,
+            input logic        PSLVERR
+          );
+            import uvm_pkg::*;
+            `include "uvm_macros.svh"
 
-          initial $display("checker alive: %m");
+            initial $display("checker alive: %m");
 
-          // Protocol rules (disabled during reset)
+            // Protocol rules (disabled during reset)
 
-          a_apb_first_cycle_is_setup: assert property (@(posedge PCLK) disable iff (!PRESETn)
-              $rose(PSEL) |-> !PENABLE)
-            else `uvm_error("APB_SVA", $sformatf("%m a_apb_first_cycle_is_setup: PENABLE=%0b in the first PSEL cycle", $sampled(PENABLE)))
+            a_apb_first_cycle_is_setup: assert property (@(posedge PCLK) disable iff (!PRESETn)
+                $rose(PSEL) |-> !PENABLE)
+              else `uvm_error("APB_SVA", $sformatf("%m a_apb_first_cycle_is_setup: PENABLE=%0b in the first PSEL cycle", $sampled(PENABLE)))
 
-          a_apb_setup_one_cycle: assert property (@(posedge PCLK) disable iff (!PRESETn)
-              (PSEL && !PENABLE) |-> ##1 (PSEL && PENABLE))
-            else `uvm_error("APB_SVA", $sformatf("%m a_apb_setup_one_cycle: SETUP not followed by ACCESS (PSEL=%0b PENABLE=%0b)", $sampled(PSEL), $sampled(PENABLE)))
+            a_apb_setup_one_cycle: assert property (@(posedge PCLK) disable iff (!PRESETn)
+                (PSEL && !PENABLE) |-> ##1 (PSEL && PENABLE))
+              else `uvm_error("APB_SVA", $sformatf("%m a_apb_setup_one_cycle: SETUP not followed by ACCESS (PSEL=%0b PENABLE=%0b)", $sampled(PSEL), $sampled(PENABLE)))
 
-          a_apb_access_holds_until_ready: assert property (@(posedge PCLK) disable iff (!PRESETn)
-              (PSEL && PENABLE && !PREADY) |-> ##1 (PSEL && PENABLE))
-            else `uvm_error("APB_SVA", $sformatf("%m a_apb_access_holds_until_ready: left ACCESS while PREADY was low (PSEL=%0b PENABLE=%0b)", $sampled(PSEL), $sampled(PENABLE)))
+            a_apb_access_holds_until_ready: assert property (@(posedge PCLK) disable iff (!PRESETn)
+                (PSEL && PENABLE && !PREADY) |-> ##1 (PSEL && PENABLE))
+              else `uvm_error("APB_SVA", $sformatf("%m a_apb_access_holds_until_ready: left ACCESS while PREADY was low (PSEL=%0b PENABLE=%0b)", $sampled(PSEL), $sampled(PENABLE)))
 
-          a_apb_penable_drops_after_ready: assert property (@(posedge PCLK) disable iff (!PRESETn)
-              (PSEL && PENABLE && PREADY) |-> ##1 !PENABLE)
-            else `uvm_error("APB_SVA", $sformatf("%m a_apb_penable_drops_after_ready: PENABLE still high after the completing edge"))
+            a_apb_penable_drops_after_ready: assert property (@(posedge PCLK) disable iff (!PRESETn)
+                (PSEL && PENABLE && PREADY) |-> ##1 !PENABLE)
+              else `uvm_error("APB_SVA", $sformatf("%m a_apb_penable_drops_after_ready: PENABLE still high after the completing edge"))
 
-          a_apb_no_penable_without_psel: assert property (@(posedge PCLK) disable iff (!PRESETn)
-              PENABLE |-> PSEL)
-            else `uvm_error("APB_SVA", $sformatf("%m a_apb_no_penable_without_psel: PENABLE high while PSEL low"))
+            a_apb_no_penable_without_psel: assert property (@(posedge PCLK) disable iff (!PRESETn)
+                PENABLE |-> PSEL)
+              else `uvm_error("APB_SVA", $sformatf("%m a_apb_no_penable_without_psel: PENABLE high while PSEL low"))
 
-          a_apb_stable_ctrl: assert property (@(posedge PCLK) disable iff (!PRESETn)
-              (PSEL && PENABLE) |-> ($stable(PADDR) && $stable(PWRITE) && $stable(PSTRB) && $stable(PPROT)))
-            else `uvm_error("APB_SVA", $sformatf("%m a_apb_stable_ctrl: PADDR/PWRITE/PSTRB/PPROT changed during ACCESS (PADDR=0x%08h)", $sampled(PADDR)))
+            a_apb_stable_ctrl: assert property (@(posedge PCLK) disable iff (!PRESETn)
+                (PSEL && PENABLE) |-> ($stable(PADDR) && $stable(PWRITE) && $stable(PSTRB) && $stable(PPROT)))
+              else `uvm_error("APB_SVA", $sformatf("%m a_apb_stable_ctrl: PADDR/PWRITE/PSTRB/PPROT changed during ACCESS (PADDR=0x%08h)", $sampled(PADDR)))
 
-          a_apb_stable_wdata: assert property (@(posedge PCLK) disable iff (!PRESETn)
-              (PSEL && PENABLE && PWRITE) |-> $stable(PWDATA))
-            else `uvm_error("APB_SVA", $sformatf("%m a_apb_stable_wdata: PWDATA changed during ACCESS (PWDATA=0x%08h)", $sampled(PWDATA)))
+            a_apb_stable_wdata: assert property (@(posedge PCLK) disable iff (!PRESETn)
+                (PSEL && PENABLE && PWRITE) |-> $stable(PWDATA))
+              else `uvm_error("APB_SVA", $sformatf("%m a_apb_stable_wdata: PWDATA changed during ACCESS (PWDATA=0x%08h)", $sampled(PWDATA)))
 
-          a_apb_pstrb_zero_on_read: assert property (@(posedge PCLK) disable iff (!PRESETn)
-              (PSEL && !PWRITE) |-> (PSTRB == 4'b0000))
-            else `uvm_error("APB_SVA", $sformatf("%m a_apb_pstrb_zero_on_read: PSTRB=%b on a read", $sampled(PSTRB)))
+            a_apb_pstrb_zero_on_read: assert property (@(posedge PCLK) disable iff (!PRESETn)
+                (PSEL && !PWRITE) |-> (PSTRB == 4'b0000))
+              else `uvm_error("APB_SVA", $sformatf("%m a_apb_pstrb_zero_on_read: PSTRB=%b on a read", $sampled(PSTRB)))
 
-          a_apb_addr_aligned: assert property (@(posedge PCLK) disable iff (!PRESETn)
-              PSEL |-> (PADDR[1:0] == 2'b00))
-            else `uvm_error("APB_SVA", $sformatf("%m a_apb_addr_aligned: unaligned PADDR=0x%08h (project rule)", $sampled(PADDR)))
+            a_apb_addr_aligned: assert property (@(posedge PCLK) disable iff (!PRESETn)
+                PSEL |-> (PADDR[1:0] == 2'b00))
+              else `uvm_error("APB_SVA", $sformatf("%m a_apb_addr_aligned: unaligned PADDR=0x%08h (project rule)", $sampled(PADDR)))
 
-          a_apb_bounded_wait: assert property (@(posedge PCLK) disable iff (!PRESETn)
-              $rose(PENABLE) |-> ##[0:MAX_WAIT] PREADY)
-            else `uvm_error("APB_SVA", $sformatf("%m a_apb_bounded_wait: no PREADY within %0d cycles (testbench rule)", MAX_WAIT))
+            a_apb_bounded_wait: assert property (@(posedge PCLK) disable iff (!PRESETn)
+                $rose(PENABLE) |-> ##[0:MAX_WAIT] PREADY)
+              else `uvm_error("APB_SVA", $sformatf("%m a_apb_bounded_wait: no PREADY within %0d cycles (testbench rule)", MAX_WAIT))
 
-          // Reset rule (no disable iff: it is about reset itself)
+            // Reset rule (no disable iff: it is about reset itself)
 
-          a_apb_idle_in_reset: assert property (@(posedge PCLK)
-              !PRESETn |-> (!PSEL && !PENABLE))
-            else `uvm_error("APB_SVA", $sformatf("%m a_apb_idle_in_reset: PSEL=%0b PENABLE=%0b during reset", $sampled(PSEL), $sampled(PENABLE)))
+            a_apb_idle_in_reset: assert property (@(posedge PCLK)
+                !PRESETn |-> (!PSEL && !PENABLE))
+              else `uvm_error("APB_SVA", $sformatf("%m a_apb_idle_in_reset: PSEL=%0b PENABLE=%0b during reset", $sampled(PSEL), $sampled(PENABLE)))
 
-          // Covers (counted with --coverage-user)
+            // Covers (counted with --coverage-user)
 
-          c_apb_write_zero_wait: cover property (@(posedge PCLK) disable iff (!PRESETn)
-              (PSEL && !PENABLE && PWRITE) ##1 (PSEL && PENABLE && PREADY));
-          c_apb_read_waited: cover property (@(posedge PCLK) disable iff (!PRESETn)
-              (PSEL && PENABLE && !PWRITE && !PREADY) ##1 (PSEL && PENABLE && PREADY));
-          c_apb_slverr: cover property (@(posedge PCLK) disable iff (!PRESETn)
-              (PSEL && PENABLE && PREADY && PSLVERR));
-          c_apb_back_to_back: cover property (@(posedge PCLK) disable iff (!PRESETn)
-              (PSEL && PENABLE && PREADY) ##1 (PSEL && !PENABLE));
-          c_apb_pready_high_in_setup: cover property (@(posedge PCLK) disable iff (!PRESETn)
-              (PSEL && !PENABLE && PREADY));
-        endmodule
+            c_apb_write_zero_wait: cover property (@(posedge PCLK) disable iff (!PRESETn)
+                (PSEL && !PENABLE && PWRITE) ##1 (PSEL && PENABLE && PREADY));
+            c_apb_read_waited: cover property (@(posedge PCLK) disable iff (!PRESETn)
+                (PSEL && PENABLE && !PWRITE && !PREADY) ##1 (PSEL && PENABLE && PREADY));
+            c_apb_slverr: cover property (@(posedge PCLK) disable iff (!PRESETn)
+                (PSEL && PENABLE && PREADY && PSLVERR));
+            c_apb_back_to_back: cover property (@(posedge PCLK) disable iff (!PRESETn)
+                (PSEL && PENABLE && PREADY) ##1 (PSEL && !PENABLE));
+            c_apb_pready_high_in_setup: cover property (@(posedge PCLK) disable iff (!PRESETn)
+                (PSEL && !PENABLE && PREADY));
+          endmodule
    ```
 2. In `tb/top/tb_apb_unit.sv`, replace the comment line `// step 2.9: apb_sva instance goes here` with:
    ```systemverilog
-          apb_sva u_apb_sva (
-            .PCLK(clk_rst.clk), .PRESETn(clk_rst.rst_n),
-            .PSEL(apb_vif.PSEL), .PENABLE(apb_vif.PENABLE), .PWRITE(apb_vif.PWRITE), .PADDR(apb_vif.PADDR),
-            .PWDATA(apb_vif.PWDATA), .PSTRB(apb_vif.PSTRB), .PPROT(apb_vif.PPROT),
-            .PRDATA(apb_vif.PRDATA), .PREADY(apb_vif.PREADY), .PSLVERR(apb_vif.PSLVERR)
-          );
+            apb_sva u_apb_sva (
+              .PCLK(clk_rst.clk), .PRESETn(clk_rst.rst_n),
+              .PSEL(apb_vif.PSEL), .PENABLE(apb_vif.PENABLE), .PWRITE(apb_vif.PWRITE), .PADDR(apb_vif.PADDR),
+              .PWDATA(apb_vif.PWDATA), .PSTRB(apb_vif.PSTRB), .PPROT(apb_vif.PPROT),
+              .PRDATA(apb_vif.PRDATA), .PREADY(apb_vif.PREADY), .PSLVERR(apb_vif.PSLVERR)
+            );
    ```
 3. In `flist/tb_apb_unit.f` uncomment the `tb/sva/apb_sva.sv` line.
 4. ```bash
@@ -1207,11 +1207,11 @@ git commit -m "Add apb_rand_seq and apb_rand_test"
    make sim TOP=tb_apb_unit TEST=apb_smoke_test
 5. Now break the requester on purpose. In `tb/apb/apb_requester_driver.sv`, in `drive_item`, change the SETUP line `vif.PENABLE <= 1'b0;` to `vif.PENABLE <= 1'b1;`. Run:
    ```bash
-        make sim TOP=tb_apb_unit TEST=apb_smoke_test
+          make sim TOP=tb_apb_unit TEST=apb_smoke_test
    ```
 6. Undo the sabotage with git, which restores the committed version of that one file:
    ```bash
-        git checkout -- tb/apb/apb_requester_driver.sv
+          git checkout -- tb/apb/apb_requester_driver.sv
    ```
 7. Second sabotage, to see a different rule: in the same file change `vif.PSTRB   <= it.write ? it.strb  : 4'b0000;` to `vif.PSTRB   <= 4'b1111;` (driving `it.strb` would change nothing: `c_read_strb` and `do_transfer` already force the item's `strb` to zero on reads; all ones on every transfer is the read-rule violation that `BUG_APB_PSTRB_ON_READ` injects into the RTL in Phase 8). Run the smoke test: `a_apb_pstrb_zero_on_read` fires at the SETUP and the ACCESS edge of each of the two reads, four `UVM_ERROR` lines in all, the data checks still pass because the write already uses `4'b1111`, and the banner says `=== TEST FAILED ===`. Undo with the same `git checkout` command and run once more to confirm the pass.
 
@@ -1243,47 +1243,47 @@ git commit -m "Add apb_sva checker to the APB unit testbench"
 
 1. Create `tb/apb/apb_coverage.sv`:
    ```systemverilog
-        class apb_coverage extends uvm_subscriber #(apb_seq_item);
-          `uvm_component_utils(apb_coverage)
+          class apb_coverage extends uvm_subscriber #(apb_seq_item);
+            `uvm_component_utils(apb_coverage)
 
-          covergroup cg_apb with function sample(bit is_write, bit slverr, int wait_states, bit [3:0] strb,
-                                                 bit [11:0] offset, int idle_before);
-            option.per_instance = 1;
-            cp_dir:    coverpoint is_write     { bins rd = {0}; bins wr = {1}; }
-            cp_err:    coverpoint slverr       { bins okay = {0}; bins slverr = {1}; }
-            cp_wait:   coverpoint wait_states  { bins zero = {0}; bins one = {1}; bins few = {[2:4]}; bins many = {[5:16]}; }
-            cp_strb:   coverpoint strb iff (is_write) {
-                         bins b0001 = {4'b0001}; bins b0010 = {4'b0010}; bins b0100 = {4'b0100}; bins b1000 = {4'b1000};
-                         bins b0011 = {4'b0011}; bins b1100 = {4'b1100}; bins b1111 = {4'b1111};
-                         bins other = default; }
-            cp_region: coverpoint offset {
-                         bins regs = {[12'h000:12'h01B]}; bins hole = {[12'h01C:12'h3FF]};
-                         bins mem  = {[12'h400:12'hBFF]}; bins rsvd = {[12'hC00:12'hFFF]}; }
-            cp_gap:    coverpoint idle_before  { bins b2b = {0}; bins one = {1}; bins more = {[2:100]}; }
-            x_dir_err:    cross cp_dir, cp_err;
-            x_dir_wait:   cross cp_dir, cp_wait;
-            x_region_err: cross cp_region, cp_err;
-          endgroup
+            covergroup cg_apb with function sample(bit is_write, bit slverr, int wait_states, bit [3:0] strb,
+                                                   bit [11:0] offset, int idle_before);
+              option.per_instance = 1;
+              cp_dir:    coverpoint is_write     { bins rd = {0}; bins wr = {1}; }
+              cp_err:    coverpoint slverr       { bins okay = {0}; bins slverr = {1}; }
+              cp_wait:   coverpoint wait_states  { bins zero = {0}; bins one = {1}; bins few = {[2:4]}; bins many = {[5:16]}; }
+              cp_strb:   coverpoint strb iff (is_write) {
+                           bins b0001 = {4'b0001}; bins b0010 = {4'b0010}; bins b0100 = {4'b0100}; bins b1000 = {4'b1000};
+                           bins b0011 = {4'b0011}; bins b1100 = {4'b1100}; bins b1111 = {4'b1111};
+                           bins other = default; }
+              cp_region: coverpoint offset {
+                           bins regs = {[12'h000:12'h01B]}; bins hole = {[12'h01C:12'h3FF]};
+                           bins mem  = {[12'h400:12'hBFF]}; bins rsvd = {[12'hC00:12'hFFF]}; }
+              cp_gap:    coverpoint idle_before  { bins b2b = {0}; bins one = {1}; bins more = {[2:100]}; }
+              x_dir_err:    cross cp_dir, cp_err;
+              x_dir_wait:   cross cp_dir, cp_wait;
+              x_region_err: cross cp_region, cp_err;
+            endgroup
 
-          function new(string name, uvm_component parent);
-            super.new(name, parent);
-            cg_apb = new();                       // only here, in the constructor
-          endfunction
+            function new(string name, uvm_component parent);
+              super.new(name, parent);
+              cg_apb = new();                       // only here, in the constructor
+            endfunction
 
-          virtual function void write(apb_seq_item t);
-            cg_apb.sample(t.write, t.slverr, t.wait_states, t.strb, t.addr[11:0], t.idle_before);
-          endfunction
+            virtual function void write(apb_seq_item t);
+              cg_apb.sample(t.write, t.slverr, t.wait_states, t.strb, t.addr[11:0], t.idle_before);
+            endfunction
 
-          function void report_phase(uvm_phase phase);
-            super.report_phase(phase);
-            `uvm_info("APB_COV", $sformatf("cg_apb coverage = %.2f%%", cg_apb.get_inst_coverage()), UVM_LOW)
-          endfunction
-        endclass
+            function void report_phase(uvm_phase phase);
+              super.report_phase(phase);
+              `uvm_info("APB_COV", $sformatf("cg_apb coverage = %.2f%%", cg_apb.get_inst_coverage()), UVM_LOW)
+            endfunction
+          endclass
    ```
 2. In `tb/apb/apb_pkg.sv` uncomment the `apb_coverage.sv` include (it must come before `apb_agent.sv`).
 3. In `tb/apb/apb_agent.sv`: add the member `apb_coverage coverage;` next to `monitor`; in `build_phase`, after `monitor.cfg = cfg;`, add
    ```systemverilog
-            if (cfg.has_coverage) coverage = apb_coverage::type_id::create("coverage", this);
+              if (cfg.has_coverage) coverage = apb_coverage::type_id::create("coverage", this);
    ```
 4. ```bash
 
@@ -1317,122 +1317,122 @@ git commit -m "Add APB functional coverage"
 
 1. Create `tb/apb/apb_completer_driver.sv`:
    ```systemverilog
-        // Reactive completer: watches for SETUP, decides wait states and PSLVERR from the knobs,
-        // answers from the model. Not a uvm_driver: it has no sequencer.
-        class apb_completer_driver extends uvm_component;
-          `uvm_component_utils(apb_completer_driver)
+          // Reactive completer: watches for SETUP, decides wait states and PSLVERR from the knobs,
+          // answers from the model. Not a uvm_driver: it has no sequencer.
+          class apb_completer_driver extends uvm_component;
+            `uvm_component_utils(apb_completer_driver)
 
-          apb_config          cfg;
-          virtual apb_if      vif;
-          apb_completer_model model;
+            apb_config          cfg;
+            virtual apb_if      vif;
+            apb_completer_model model;
 
-          function new(string name, uvm_component parent);
-            super.new(name, parent);
-          endfunction
+            function new(string name, uvm_component parent);
+              super.new(name, parent);
+            endfunction
 
-          function void build_phase(uvm_phase phase);
-            super.build_phase(phase);
-            if (cfg == null) `uvm_fatal("CFG", "apb_completer_driver: cfg is null; the agent must set it")
-            vif = cfg.vif;
-            if (vif == null) `uvm_fatal("CFG", "apb_completer_driver: cfg.vif is null")
-            if (cfg.model == null) cfg.model = apb_completer_model::type_id::create("model");
-            model = cfg.model;
-            model.default_byte = cfg.default_byte;
-          endfunction
+            function void build_phase(uvm_phase phase);
+              super.build_phase(phase);
+              if (cfg == null) `uvm_fatal("CFG", "apb_completer_driver: cfg is null; the agent must set it")
+              vif = cfg.vif;
+              if (vif == null) `uvm_fatal("CFG", "apb_completer_driver: cfg.vif is null")
+              if (cfg.model == null) cfg.model = apb_completer_model::type_id::create("model");
+              model = cfg.model;
+              model.default_byte = cfg.default_byte;
+            endfunction
 
-          task run_phase(uvm_phase phase);
-            drive_idle();
-            forever begin
-              if (!vif.PRESETn) begin
-                drive_idle();
-                if (cfg.clear_mem_on_reset) model.reset();
-                wait (vif.PRESETn);
+            task run_phase(uvm_phase phase);
+              drive_idle();
+              forever begin
+                if (!vif.PRESETn) begin
+                  drive_idle();
+                  if (cfg.clear_mem_on_reset) model.reset();
+                  wait (vif.PRESETn);
+                end
+                fork
+                  serve_one();
+                  @(negedge vif.PRESETn);          // reset in the middle of a transfer
+                join_any
+                disable fork;
               end
-              fork
-                serve_one();
-                @(negedge vif.PRESETn);          // reset in the middle of a transfer
-              join_any
-              disable fork;
-            end
-          endtask
+            endtask
 
-          task drive_idle();
-            vif.PREADY  <= 1'b0;
-            vif.PRDATA  <= '0;
-            vif.PSLVERR <= 1'b0;
-          endtask
+            task drive_idle();
+              vif.PREADY  <= 1'b0;
+              vif.PRDATA  <= '0;
+              vif.PSLVERR <= 1'b0;
+            endtask
 
-          // Wait for a SETUP cycle, then complete exactly one transfer.
-          task serve_one();
-            int        n_wait;
-            bit        slverr;
-            bit [31:0] rdata;
-            bit [31:0] addr;
-            // 1. wait for SETUP (PSEL high, PENABLE low) sampled at a rising edge; PREADY is a don't-care meanwhile
-            do begin
-              @(posedge vif.PCLK);
-              if (!(vif.PSEL && !vif.PENABLE))
-                vif.PREADY <= cfg.pready_idle_random ? 1'($urandom_range(1, 0)) : 1'b0;
-            end while (!(vif.PSEL && !vif.PENABLE));
-            addr = vif.PADDR;
-            // 2. decide the response
-            n_wait = $urandom_range(cfg.max_wait_states, cfg.min_wait_states);
-            if (!model.is_mapped(addr) && cfg.err_on_unmapped) slverr = 1'b1;
-            else if ($urandom_range(100, 1) <= cfg.slverr_pct)  slverr = 1'b1;
-            else                                                 slverr = 1'b0;
-            rdata = slverr ? cfg.err_rdata : (vif.PWRITE ? 32'h0 : model.read(addr));
-            // 3. wait states: PREADY low for the first n_wait ACCESS cycles
-            repeat (n_wait) begin
-              vif.PREADY <= 1'b0;
-              @(posedge vif.PCLK);
-            end
-            // 4. completing cycle
-            vif.PREADY  <= 1'b1;
-            vif.PRDATA  <= rdata;
-            vif.PSLVERR <= slverr;
-            @(posedge vif.PCLK);                                   // the completing edge
-            if (vif.PWRITE && !slverr) model.write(addr, vif.PWDATA, vif.PSTRB);
-            `uvm_info("APB_CMP", $sformatf("%s addr=0x%08h waits=%0d slverr=%0b", vif.PWRITE ? "WR" : "RD", addr, n_wait, slverr), UVM_HIGH)
-            drive_idle();
-          endtask
-        endclass
+            // Wait for a SETUP cycle, then complete exactly one transfer.
+            task serve_one();
+              int        n_wait;
+              bit        slverr;
+              bit [31:0] rdata;
+              bit [31:0] addr;
+              // 1. wait for SETUP (PSEL high, PENABLE low) sampled at a rising edge; PREADY is a don't-care meanwhile
+              do begin
+                @(posedge vif.PCLK);
+                if (!(vif.PSEL && !vif.PENABLE))
+                  vif.PREADY <= cfg.pready_idle_random ? 1'($urandom_range(1, 0)) : 1'b0;
+              end while (!(vif.PSEL && !vif.PENABLE));
+              addr = vif.PADDR;
+              // 2. decide the response
+              n_wait = $urandom_range(cfg.max_wait_states, cfg.min_wait_states);
+              if (!model.is_mapped(addr) && cfg.err_on_unmapped) slverr = 1'b1;
+              else if ($urandom_range(100, 1) <= cfg.slverr_pct)  slverr = 1'b1;
+              else                                                 slverr = 1'b0;
+              rdata = slverr ? cfg.err_rdata : (vif.PWRITE ? 32'h0 : model.read(addr));
+              // 3. wait states: PREADY low for the first n_wait ACCESS cycles
+              repeat (n_wait) begin
+                vif.PREADY <= 1'b0;
+                @(posedge vif.PCLK);
+              end
+              // 4. completing cycle
+              vif.PREADY  <= 1'b1;
+              vif.PRDATA  <= rdata;
+              vif.PSLVERR <= slverr;
+              @(posedge vif.PCLK);                                   // the completing edge
+              if (vif.PWRITE && !slverr) model.write(addr, vif.PWDATA, vif.PSTRB);
+              `uvm_info("APB_CMP", $sformatf("%s addr=0x%08h waits=%0d slverr=%0b", vif.PWRITE ? "WR" : "RD", addr, n_wait, slverr), UVM_HIGH)
+              drive_idle();
+            endtask
+          endclass
    ```
 2. In `tb/apb/apb_pkg.sv` uncomment the `apb_completer_driver.sv` include (before `apb_agent.sv`).
 3. In `tb/apb/apb_agent.sv`: add the member `apb_completer_driver cmp_driver;   // completer role only`, and replace the `uvm_fatal("CFG", "completer role arrives in step 2.11")` line with
    ```systemverilog
-                cmp_driver = apb_completer_driver::type_id::create("cmp_driver", this);
-                cmp_driver.cfg = cfg;
+                  cmp_driver = apb_completer_driver::type_id::create("cmp_driver", this);
+                  cmp_driver.cfg = cfg;
    ```
 4. Create `tb/apb_unit/apb_agent_pair_test.sv`:
    ```systemverilog
-        // Requester agent talking to completer agent on one apb_if; no RTL in the loop.
-        // Needs a build with DEFINES=+define+USE_UVM_COMPLETER (the top then omits apb_mem_completer).
-        class apb_agent_pair_test extends apb_unit_base_test;
-          `uvm_component_utils(apb_agent_pair_test)
+          // Requester agent talking to completer agent on one apb_if; no RTL in the loop.
+          // Needs a build with DEFINES=+define+USE_UVM_COMPLETER (the top then omits apb_mem_completer).
+          class apb_agent_pair_test extends apb_unit_base_test;
+            `uvm_component_utils(apb_agent_pair_test)
 
-          function new(string name, uvm_component parent);
-            super.new(name, parent);
-          endfunction
+            function new(string name, uvm_component parent);
+              super.new(name, parent);
+            endfunction
 
-          virtual task main_seq();
-            apb_rand_seq seq = apb_rand_seq::type_id::create("seq");
-            if (!use_uvm_completer)
-              `uvm_fatal("TEST", "apb_agent_pair_test needs a build with DEFINES=+define+USE_UVM_COMPLETER")
-            seq.n_items        = n_items;
-            seq.addr_lo        = APB_BASE + MEM_LO;
-            seq.addr_hi        = APB_BASE + MEM_HI;
-            seq.alt_lo         = APB_BASE + HOLE_LO;
-            seq.alt_hi         = APB_BASE + HOLE_HI;
-            seq.pct_alt        = 10;
-            seq.expect_alt_err = 0;                   // the plain model maps every address
-            seq.start(env.req_agent.sequencer);
-          endtask
-        endclass
+            virtual task main_seq();
+              apb_rand_seq seq = apb_rand_seq::type_id::create("seq");
+              if (!use_uvm_completer)
+                `uvm_fatal("TEST", "apb_agent_pair_test needs a build with DEFINES=+define+USE_UVM_COMPLETER")
+              seq.n_items        = n_items;
+              seq.addr_lo        = APB_BASE + MEM_LO;
+              seq.addr_hi        = APB_BASE + MEM_HI;
+              seq.alt_lo         = APB_BASE + HOLE_LO;
+              seq.alt_hi         = APB_BASE + HOLE_HI;
+              seq.pct_alt        = 10;
+              seq.expect_alt_err = 0;                   // the plain model maps every address
+              seq.start(env.req_agent.sequencer);
+            endtask
+          endclass
    ```
 5. Uncomment the `apb_agent_pair_test.sv` include in `tb/apb_unit/apb_unit_pkg.sv`.
 6. Runs (the first still uses the RTL memory, to prove nothing broke):
    ```bash
-        make sim TOP=tb_apb_unit TEST=apb_rand_test PLUSARGS="+n_items=100"
+          make sim TOP=tb_apb_unit TEST=apb_rand_test PLUSARGS="+n_items=100"
    ```
 7. Run the third command again with `COV=1` and look at the `verilator_coverage` report: `cp_wait.many` and `c_apb_pready_high_in_setup` must now be covered, and with the fourth command `cp_err.slverr` and `c_apb_slverr`.
 
@@ -1466,11 +1466,11 @@ git commit -m "Add APB completer driver with pluggable model and agent-to-agent 
 2. Add to `CHANGELOG.md` under `## [Unreleased]` a `### Added` list (keep the heading `## [Unreleased]`; Phase 9 step 9.2 splits the file into one `## [0.N.0] - date` section per tag, so the git note's rename-at-each-tag rule is applied there, once, for every phase): APB interface and agent (requester and completer roles, pluggable model), `apb_mem_completer`, `apb_sva`, APB coverage, unit testbench with three tests.
 3. Tick every box of this file, then:
    ```bash
-        git add -A
+          git add -A
    ```
 4. Tag and release:
    ```bash
-        git tag -a v0.1.0 -m "APB VIP: requester and completer agents, RTL memory, checker, coverage"
+          git tag -a v0.1.0 -m "APB VIP: requester and completer agents, RTL memory, checker, coverage"
    ```
 
 **Check:** `git tag` lists `v0.1.0`; the GitHub page shows the release; `gh pr list` is empty.
